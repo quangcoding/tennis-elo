@@ -1,6 +1,13 @@
 import { createClient } from '@supabase/supabase-js'
 
-const supabaseUrl = 'https://ylhpitwhkgwzmjznkhmy.supabase.co'
-const supabaseAnonKey = 'sb_publishable_VtB5ET9QuI4EXfXyoRKIeQ_39ERA3J0' // Key này an toàn khi lộ nếu bạn đã bật RLS
+const supabaseUrl = import.meta.env.VITE_SUPABASE_URL
+const supabasePublishableKey = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY
 
-export const supabase = createClient(supabaseUrl, supabaseAnonKey)
+if (!supabaseUrl || !supabasePublishableKey) {
+  throw new Error(
+    'Thiếu biến môi trường VITE_SUPABASE_URL hoặc VITE_SUPABASE_PUBLISHABLE_KEY. ' +
+      'Với môi trường dev local, hãy chạy `npm run db:setup` (hoặc tạo `.env.development.local` theo `.env.example`).',
+  )
+}
+
+export const supabase = createClient(supabaseUrl, supabasePublishableKey)

@@ -12,7 +12,13 @@
     "lint": "run-s \"lint:*\"",
     "lint:oxlint": "oxlint . --fix",
     "lint:eslint": "eslint . --fix --cache",
-    "format": "prettier --write --experimental-cli src/"
+    "format": "prettier --write --experimental-cli src/",
+    "db:start": "supabase start",
+    "db:stop": "supabase stop",
+    "db:reset": "supabase db reset",
+    "db:status": "supabase status",
+    "db:env": "node scripts/sync-local-env.mjs",
+    "db:setup": "run-s db:start db:env"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.110.0",
@@ -35,6 +41,7 @@
     "npm-run-all2": "^9.0.2",
     "oxlint": "~1.69.0",
     "prettier": "3.8.4",
+    "supabase": "3.5.0",
     "tailwindcss": "^4.3.2",
     "typescript": "~6.0.0",
     "vite": "^8.0.16",
