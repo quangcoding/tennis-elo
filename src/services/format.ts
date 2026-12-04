@@ -47,10 +47,10 @@ export const getInitials = (name: string): string => {
 }
 
 const AVATAR_GRADIENTS = [
-  'from-blue-600 to-indigo-750',
+  'from-blue-600 to-indigo-700',
   'from-emerald-500 to-teal-600',
   'from-purple-600 to-pink-600',
-  'from-amber-500 to-orange-605',
+  'from-amber-500 to-orange-600',
   'from-cyan-500 to-blue-600',
   'from-rose-500 to-pink-600',
 ]
