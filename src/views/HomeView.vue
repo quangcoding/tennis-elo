@@ -8,6 +8,7 @@ import { useLeaderboard, type MatchSuccess } from '@/composables/useLeaderboard'
 
 const route = useRoute()
 const router = useRouter()
+const isDev = import.meta.env.DEV
 
 // All data-driven state & actions come from the composable (storage-agnostic via DI).
 const {
@@ -296,10 +297,10 @@ const svgAreaPath = computed(() => {
             </svg>
           </button>
 
-          <!-- Reset DB Action Button -->
-          <button @click="resetToDefault"
+          <!-- Reset DB Action Button (dev only to protect production data) -->
+          <button v-if="isDev" @click="resetToDefault"
             class="p-2 rounded-lg bg-slate-800/80 hover:bg-slate-855 text-slate-400 hover:text-red-400 transition-all border border-slate-800/50"
-            title="Đặt lại dữ liệu mặc định">
+            title="Đặt lại dữ liệu mặc định (chỉ môi trường dev)">
             <!-- Refresh Icon -->
             <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
               <path stroke-linecap="round" stroke-linejoin="round"

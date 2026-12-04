@@ -15,7 +15,13 @@ import {
   previewBatchElo,
   reverseMatchResult,
 } from '@/services/elo'
-import { formatDate, getQuarter } from '@/services/format'
+import {
+  formatDate,
+  getQuarter,
+  localDateToIso,
+  parseLocalDate,
+  toLocalDateString,
+} from '@/services/format'
 import { useDataStore } from '@/data/provider'
 
 export type LeaderboardTab = 'leaderboard' | 'matches'
@@ -41,15 +47,15 @@ export function useLeaderboard() {
   const filterGroup = ref<FilterGroup>('all')
   const sortBy = ref<SortBy>('rank_desc')
 
-  // Single match recording state — ngày của buổi mà trận thuộc về
-  const matchDate = ref(new Date().toISOString().slice(0, 10))
+  // Single match recording state — ngày của buổi mà trận thuộc về (theo giờ local)
+  const matchDate = ref(toLocalDateString())
   const matchSeasonId = ref<string | null>(null)
   const matchUpdateLoading = ref(false)
   const matchUpdateError = ref('')
 
   // Batch update state
   const batchNote = ref('')
-  const batchDate = ref(new Date().toISOString().slice(0, 10))
+  const batchDate = ref(toLocalDateString())
   const batchOfflineIds = ref<Set<string>>(new Set())
   const batchSeasonId = ref<string | null>(null)
   const batchSuccessData = ref<BatchSession | null>(null)
@@ -100,6 +106,11 @@ export function useLeaderboard() {
   const findActiveSeason = (date: string) =>
     seasons.value.find((s) => s.start_date <= date && date <= s.end_date) ?? null
 
+  const mergePlayers = (base: Player[], updated: Player[]): Player[] => {
+    const byId = new Map(updated.map((p) => [p._id, p]))
+    return base.map((p) => byId.get(p._id) ?? p)
+  }
+
   /**
    * Builds/updates the official session record for a day from a full set of
    * per-player entries, upserting whichever session already exists for that
@@ -113,29 +124,38 @@ export function useLeaderboard() {
     seasonId: string | null,
     entries: BatchPlayerEntry[],
   ): Promise<{ session?: BatchSession; error?: string }> => {
-    const existing = sessions.value.find((s) => s.date.slice(0, 10) === date)
+    const existing = sessions.value.find((s) => toLocalDateString(s.date) === date)
 
-    const { session: computedSession, updatedPlayers } = computeBatchSession(players.value, entries, {
+    const { session, updatedPlayers } = computeBatchSession(players.value, entries, {
       date,
       note: note ?? existing?.note,
       seasonId,
+      existingSession: existing,
     })
-    const session: BatchSession = existing ? { ...computedSession, _id: existing._id } : computedSession
+    const nextPlayers = mergePlayers(players.value, updatedPlayers)
 
-    updatedPlayers.forEach((updated) => {
-      const idx = players.value.findIndex((p) => p._id === updated._id)
-      if (idx !== -1) players.value[idx] = updated
-    })
-
+    let sessionPersisted = false
     try {
       if (existing) await store.sessions.update(session)
       else await store.sessions.add(session)
-      await store.players.saveAll(players.value)
+      sessionPersisted = true
+
+      await store.players.saveAll(nextPlayers)
     } catch (err) {
       console.error('Lưu buổi chơi thất bại.', err)
+      if (sessionPersisted) {
+        try {
+          if (existing) await store.sessions.update(existing)
+          else await store.sessions.remove(session._id)
+        } catch (rollbackErr) {
+          console.error('Hoàn tác buổi chơi thất bại.', rollbackErr)
+        }
+      }
+      await init()
       return { error: 'Lưu dữ liệu thất bại, vui lòng thử lại.' }
     }
 
+    players.value = nextPlayers
     const idx = sessions.value.findIndex((s) => s._id === session._id)
     if (idx !== -1) sessions.value[idx] = session
     else sessions.value.push(session)
@@ -145,7 +165,7 @@ export function useLeaderboard() {
 
   // --- Single match recording ---
   const openAddMatch = () => {
-    matchDate.value = new Date().toISOString().slice(0, 10)
+    matchDate.value = toLocalDateString()
     matchSeasonId.value = findActiveSeason(matchDate.value)?._id ?? null
     matchUpdateError.value = ''
   }
@@ -163,19 +183,25 @@ export function useLeaderboard() {
   )
 
   const matchDayHistory = computed(() =>
-    matches.value.filter((m) => m.played_at.slice(0, 10) === matchDate.value),
+    matches.value.filter((m) => toLocalDateString(m.played_at) === matchDate.value),
   )
 
   /** "Xác nhận cập nhật Elo" on the quick-add sheet: commits the day's session. */
   const submitMatchDayUpdate = async (): Promise<{ success?: boolean; error?: string }> => {
     matchUpdateError.value = ''
 
-    const entries: BatchPlayerEntry[] = matchDayEntries.value.map((e) => ({
-      player_id: e.player_id,
-      games_played: e.games_played,
-      wins: e.wins,
-      offline: false,
-    }))
+    const existing = sessions.value.find((s) => toLocalDateString(s.date) === matchDate.value)
+    const entries: BatchPlayerEntry[] = matchDayEntries.value.map((e) => {
+      const wasOffline =
+        e.games_played === 0 &&
+        Boolean(existing?.changes.find((c) => c.member_id === e.player_id)?.offline)
+      return {
+        player_id: e.player_id,
+        games_played: e.games_played,
+        wins: e.wins,
+        offline: wasOffline,
+      }
+    })
 
     if (!entries.some((e) => e.games_played > 0)) {
       matchUpdateError.value = 'Chưa có trận nào được ghi nhận trong ngày này.'
@@ -222,43 +248,50 @@ export function useLeaderboard() {
       return { error: 'Không tìm thấy thông tin tay vợt.' }
     }
 
-    // Nếu chọn ngày hôm nay: giữ giờ thực; ngày khác: dùng đầu ngày đó
+    // Nếu chọn ngày hôm nay (theo giờ local): giữ giờ thực; ngày khác: dùng 00:00 giờ local ngày đó
     const date = matchDate.value
-    const today = new Date().toISOString().slice(0, 10)
-    const playedAt = date === today ? new Date().toISOString() : new Date(date).toISOString()
+    const today = toLocalDateString()
+    const playedAt = date === today ? new Date().toISOString() : localDateToIso(date)
 
     // Find (or start) that day's session so the match can link to it.
-    const existingSession = sessions.value.find((s) => s.date.slice(0, 10) === date)
+    // Work on a deep clone so reactive state stays untouched until DB writes succeed.
+    const existingSession = sessions.value.find((s) => toLocalDateString(s.date) === date)
     const isNewSession = !existingSession
-    const session: BatchSession = existingSession ?? {
-      _id: 'session_' + Date.now(),
-      date: new Date(date).toISOString(),
-      quarter: getQuarter(date),
-      note: `Buổi chơi ${new Date(date).toLocaleDateString('vi-VN')}`,
-      changes: [],
-      season_id: matchSeasonId.value,
-    }
+    const nextSession: BatchSession = existingSession
+      ? {
+          ...existingSession,
+          changes: existingSession.changes.map((c) => ({ ...c })),
+        }
+      : {
+          _id: 'session_' + Date.now(),
+          date: localDateToIso(date),
+          quarter: getQuarter(date),
+          note: `Buổi chơi ${parseLocalDate(date).toLocaleDateString('vi-VN')}`,
+          changes: [],
+          season_id: matchSeasonId.value,
+        }
 
     const { match, updatedPlayers, winners, losers, change } = computeMatchResult(
       players.value,
       winnerIds,
       loserIds,
-      { score: setScore, playedAt, sessionId: session._id },
+      { score: setScore, playedAt, sessionId: nextSession._id },
     )
 
-    // Commit updated snapshots into reactive state.
-    updatedPlayers.forEach((updated) => {
-      const idx = players.value.findIndex((p) => p._id === updated._id)
-      if (idx !== -1) players.value[idx] = updated
-    })
-    matches.value.unshift(match)
+    const nextPlayers = mergePlayers(players.value, updatedPlayers)
+    const nextMatches = [match, ...matches.value]
 
     // Keep the session's changes summary in sync for the players just involved.
     ;[...winnerIds, ...loserIds].forEach((playerId) => {
-      const player = players.value.find((p) => p._id === playerId)
+      const player = nextPlayers.find((p) => p._id === playerId)
       if (!player) return
-      const { gamesPlayed, wins } = computeDayStats(playerId, date)
-      const entry: BatchPlayerEntry = { player_id: playerId, games_played: gamesPlayed, wins, offline: false }
+      const { gamesPlayed, wins } = computeDayStats(playerId, date, nextMatches)
+      const entry: BatchPlayerEntry = {
+        player_id: playerId,
+        games_played: gamesPlayed,
+        wins,
+        offline: false,
+      }
       const sessionChange: BatchSessionChange = {
         member_id: playerId,
         name: player.name,
@@ -268,25 +301,50 @@ export function useLeaderboard() {
         elo_gain: previewBatchElo(entry),
         elo_after: player.current_score,
       }
-      const idx = session.changes.findIndex((c) => c.member_id === playerId)
-      if (idx !== -1) session.changes[idx] = sessionChange
-      else session.changes.push(sessionChange)
+      const idx = nextSession.changes.findIndex((c) => c.member_id === playerId)
+      if (idx !== -1) nextSession.changes[idx] = sessionChange
+      else nextSession.changes.push(sessionChange)
     })
 
-    if (isNewSession) sessions.value.push(session)
-    else {
-      const idx = sessions.value.findIndex((s) => s._id === session._id)
-      if (idx !== -1) sessions.value[idx] = session
-    }
-
+    // Persist in FK-safe order: session MUST exist before inserting match referencing session_id.
+    let sessionPersisted = false
+    let matchPersisted = false
     try {
+      if (isNewSession) await store.sessions.add(nextSession)
+      else await store.sessions.update(nextSession)
+      sessionPersisted = true
+
       await store.matches.add(match)
-      await store.players.saveAll(players.value)
-      if (isNewSession) await store.sessions.add(session)
-      else await store.sessions.update(session)
+      matchPersisted = true
+
+      await store.players.saveAll(nextPlayers)
     } catch (err) {
       console.error('Lưu trận đấu thất bại.', err)
+      if (matchPersisted) {
+        try {
+          await store.matches.remove(match.id)
+        } catch (rollbackErr) {
+          console.error('Hoàn tác trận đấu thất bại.', rollbackErr)
+        }
+      }
+      if (sessionPersisted) {
+        try {
+          if (isNewSession) await store.sessions.remove(nextSession._id)
+          else if (existingSession) await store.sessions.update(existingSession)
+        } catch (rollbackErr) {
+          console.error('Hoàn tác buổi chơi thất bại.', rollbackErr)
+        }
+      }
+      await init()
       return { error: 'Lưu dữ liệu thất bại, vui lòng thử lại.' }
+    }
+
+    players.value = nextPlayers
+    matches.value = nextMatches
+    if (isNewSession) sessions.value.push(nextSession)
+    else {
+      const idx = sessions.value.findIndex((s) => s._id === nextSession._id)
+      if (idx !== -1) sessions.value[idx] = nextSession
     }
 
     return { success: { winners, losers, change } }
@@ -305,28 +363,41 @@ export function useLeaderboard() {
       return {}
     }
 
-    const reversedPlayers = reverseMatchResult(players.value, match)
-    reversedPlayers.forEach((updated) => {
-      const idx = players.value.findIndex((p) => p._id === updated._id)
-      if (idx !== -1) players.value[idx] = updated
+    const prevPlayers = players.value
+    const nextMatches = matches.value.filter((m) => m.id !== matchId)
+    const reversedPlayers = reverseMatchResult(players.value, match, {
+      remainingMatches: nextMatches,
+      sessions: sessions.value,
     })
+    const nextPlayers = mergePlayers(players.value, reversedPlayers)
 
-    matches.value = matches.value.filter((m) => m.id !== matchId)
+    const date = toLocalDateString(match.played_at)
+    const existingSession = match.session_id
+      ? sessions.value.find((s) => s._id === match.session_id)
+      : undefined
+    const nextSession: BatchSession | undefined = existingSession
+      ? {
+          ...existingSession,
+          changes: existingSession.changes.map((c) => ({ ...c })),
+        }
+      : undefined
 
-    const date = match.played_at.slice(0, 10)
-    const session = match.session_id ? sessions.value.find((s) => s._id === match.session_id) : undefined
-
-    if (session) {
+    if (nextSession) {
       ;[...match.winner_ids, ...match.loser_ids].forEach((playerId) => {
         if (isGuestId(playerId)) return
-        const player = players.value.find((p) => p._id === playerId)
+        const player = nextPlayers.find((p) => p._id === playerId)
         if (!player) return
-        const { gamesPlayed, wins } = computeDayStats(playerId, date)
-        const idx = session.changes.findIndex((c) => c.member_id === playerId)
+        const { gamesPlayed, wins } = computeDayStats(playerId, date, nextMatches)
+        const idx = nextSession.changes.findIndex((c) => c.member_id === playerId)
         if (gamesPlayed === 0) {
-          if (idx !== -1) session.changes.splice(idx, 1)
+          if (idx !== -1) nextSession.changes.splice(idx, 1)
         } else {
-          const entry: BatchPlayerEntry = { player_id: playerId, games_played: gamesPlayed, wins, offline: false }
+          const entry: BatchPlayerEntry = {
+            player_id: playerId,
+            games_played: gamesPlayed,
+            wins,
+            offline: false,
+          }
           const sessionChange: BatchSessionChange = {
             member_id: playerId,
             name: player.name,
@@ -336,31 +407,54 @@ export function useLeaderboard() {
             elo_gain: previewBatchElo(entry),
             elo_after: player.current_score,
           }
-          if (idx !== -1) session.changes[idx] = sessionChange
-          else session.changes.push(sessionChange)
+          if (idx !== -1) nextSession.changes[idx] = sessionChange
+          else nextSession.changes.push(sessionChange)
         }
       })
     }
 
-    const sessionNowEmpty = session ? session.changes.length === 0 : false
+    const sessionNowEmpty = nextSession ? nextSession.changes.length === 0 : false
 
+    let matchRemoved = false
+    let playersPersisted = false
     try {
       await store.matches.remove(matchId)
-      await store.players.saveAll(players.value)
-      if (session) {
-        if (sessionNowEmpty) await store.sessions.remove(session._id)
-        else await store.sessions.update(session)
+      matchRemoved = true
+
+      await store.players.saveAll(nextPlayers)
+      playersPersisted = true
+
+      if (nextSession) {
+        if (sessionNowEmpty) await store.sessions.remove(nextSession._id)
+        else await store.sessions.update(nextSession)
       }
     } catch (err) {
       console.error('Hủy trận đấu thất bại.', err)
+      if (playersPersisted) {
+        try {
+          await store.players.saveAll(prevPlayers)
+        } catch (rollbackErr) {
+          console.error('Hoàn tác điểm người chơi thất bại.', rollbackErr)
+        }
+      }
+      if (matchRemoved) {
+        try {
+          await store.matches.add(match)
+        } catch (rollbackErr) {
+          console.error('Khôi phục trận đấu thất bại.', rollbackErr)
+        }
+      }
+      await init()
       return { error: 'Hủy trận đấu thất bại, vui lòng thử lại.' }
     }
 
-    if (session) {
-      if (sessionNowEmpty) sessions.value = sessions.value.filter((s) => s._id !== session._id)
+    players.value = nextPlayers
+    matches.value = nextMatches
+    if (nextSession) {
+      if (sessionNowEmpty) sessions.value = sessions.value.filter((s) => s._id !== nextSession._id)
       else {
-        const idx = sessions.value.findIndex((s) => s._id === session._id)
-        if (idx !== -1) sessions.value[idx] = session
+        const idx = sessions.value.findIndex((s) => s._id === nextSession._id)
+        if (idx !== -1) sessions.value[idx] = nextSession
       }
     }
 
@@ -369,11 +463,11 @@ export function useLeaderboard() {
 
   // --- Batch update ---
   /** Tallies a player's actual matches for a given day from recorded MatchRecords. */
-  const computeDayStats = (playerId: string, date: string) => {
+  const computeDayStats = (playerId: string, date: string, matchList: MatchRecord[] = matches.value) => {
     let gamesPlayed = 0
     let wins = 0
-    matches.value.forEach((m) => {
-      if (m.played_at.slice(0, 10) !== date) return
+    matchList.forEach((m) => {
+      if (toLocalDateString(m.played_at) !== date) return
       if (m.winner_ids.includes(playerId)) {
         gamesPlayed++
         wins++
@@ -411,8 +505,11 @@ export function useLeaderboard() {
   }
 
   const loadDraft = () => {
-    batchNote.value = ''
-    batchOfflineIds.value = new Set()
+    const existing = sessions.value.find((s) => toLocalDateString(s.date) === batchDate.value)
+    batchNote.value = existing?.note ?? ''
+    batchOfflineIds.value = new Set(
+      (existing?.changes ?? []).filter((c) => c.offline).map((c) => c.member_id),
+    )
 
     const saved = localStorage.getItem(getDraftKey())
     if (!saved) return
@@ -432,7 +529,7 @@ export function useLeaderboard() {
 
   const openBatch = () => {
     batchNote.value = ''
-    batchDate.value = new Date().toISOString().slice(0, 10)
+    batchDate.value = toLocalDateString()
     batchSeasonId.value = findActiveSeason(batchDate.value)?._id ?? null
     batchError.value = ''
     batchSuccessData.value = null
@@ -485,14 +582,17 @@ export function useLeaderboard() {
 
   const getBatchEloPreview = previewBatchElo
 
-  /** Reset players & matches back to the seed data and persist. */
+  /** Reset players & matches back to the seed data and persist (DEV only). */
   const resetToDefault = async () => {
-    players.value = structuredClone(DEFAULT_PLAYERS)
-    matches.value = []
+    if (!import.meta.env.DEV) return
+    const seedPlayers = structuredClone(DEFAULT_PLAYERS)
     try {
-      await store.players.saveAll(players.value)
+      await store.players.saveAll(seedPlayers)
+      players.value = seedPlayers
+      matches.value = []
     } catch (err) {
       console.error('Không thể lưu dữ liệu mặc định.', err)
+      await init()
     }
   }
 
@@ -526,11 +626,11 @@ export function useLeaderboard() {
     return result
   })
 
-  // Matches grouped by play day (mỗi ngày = 1 buổi), newest day first
+  // Matches grouped by play day (mỗi ngày = 1 buổi theo giờ local), newest day first
   const matchesByDay = computed(() => {
     const groups = new Map<string, MatchRecord[]>()
     matches.value.forEach((m) => {
-      const day = m.played_at.slice(0, 10)
+      const day = toLocalDateString(m.played_at)
       const list = groups.get(day)
       if (list) list.push(m)
       else groups.set(day, [m])

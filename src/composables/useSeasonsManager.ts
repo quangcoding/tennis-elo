@@ -1,6 +1,7 @@
 import { ref } from 'vue'
 import type { BatchSession, Player, Season } from '@/domain/types'
 import { reverseBatchSession } from '@/services/elo'
+import { localDateToIso } from '@/services/format'
 import { useDataStore } from '@/data/provider'
 
 /** Season CRUD + season-scoped session CRUD, backed by the injected DataStore. */
@@ -54,11 +55,13 @@ export function useSeasonsManager() {
       created_at: new Date().toISOString(),
     }
 
-    seasons.value.push(season)
     try {
       await store.seasons.create(season)
+      seasons.value.push(season)
     } catch (err) {
       console.error('Lưu mùa giải mới thất bại.', err)
+      await load()
+      return { error: 'Lưu mùa giải mới thất bại, vui lòng thử lại.' }
     }
     return { season }
   }
@@ -81,17 +84,24 @@ export function useSeasonsManager() {
     const season = seasons.value.find((s) => s._id === input._id)
     if (!season) return { error: 'Không tìm thấy mùa giải cần sửa.' }
 
-    season.name = name
-    season.start_date = input.start_date
-    season.end_date = input.end_date
-    season.description = input.description.trim()
+    const updatedSeason: Season = {
+      ...season,
+      name,
+      start_date: input.start_date,
+      end_date: input.end_date,
+      description: input.description.trim(),
+    }
 
     try {
-      await store.seasons.update(season)
+      await store.seasons.update(updatedSeason)
+      const idx = seasons.value.findIndex((s) => s._id === updatedSeason._id)
+      if (idx !== -1) seasons.value[idx] = updatedSeason
     } catch (err) {
       console.error('Cập nhật mùa giải thất bại.', err)
+      await load()
+      return { error: 'Cập nhật mùa giải thất bại, vui lòng thử lại.' }
     }
-    return { season }
+    return { season: updatedSeason }
   }
 
   const deleteSeason = async (id: string): Promise<{ error?: string }> => {
@@ -101,11 +111,13 @@ export function useSeasonsManager() {
         error: `Mùa giải này còn ${count} buổi chơi, vui lòng chuyển hoặc xóa các buổi chơi trước.`,
       }
     }
-    seasons.value = seasons.value.filter((s) => s._id !== id)
     try {
       await store.seasons.remove(id)
+      seasons.value = seasons.value.filter((s) => s._id !== id)
     } catch (err) {
       console.error('Xóa mùa giải thất bại.', err)
+      await load()
+      return { error: 'Xóa mùa giải thất bại, vui lòng thử lại.' }
     }
     return {}
   }
@@ -120,37 +132,64 @@ export function useSeasonsManager() {
     const session = sessions.value.find((s) => s._id === input._id)
     if (!session) return { error: 'Không tìm thấy buổi chơi cần sửa.' }
 
-    session.date = new Date(input.date).toISOString()
-    session.note = input.note.trim()
-    session.season_id = input.season_id
+    const updatedSession: BatchSession = {
+      ...session,
+      date: localDateToIso(input.date),
+      note: input.note.trim(),
+      season_id: input.season_id,
+    }
 
     try {
-      await store.sessions.update(session)
+      await store.sessions.update(updatedSession)
+      const idx = sessions.value.findIndex((s) => s._id === updatedSession._id)
+      if (idx !== -1) sessions.value[idx] = updatedSession
     } catch (err) {
       console.error('Cập nhật buổi chơi thất bại.', err)
+      await load()
+      return { error: 'Cập nhật buổi chơi thất bại, vui lòng thử lại.' }
     }
-    return { session }
+    return { session: updatedSession }
   }
 
-  /** Delete a session and roll back its Elo effect on the involved players. */
-  const deleteSession = async (id: string) => {
+  /**
+   * Delete a session and roll back its offline Elo effect on involved players.
+   * Detaches linked matches (`session_id = null`) before deleting the session so
+   * `matches.session_id` FK never blocks deletion, and restores state on error.
+   */
+  const deleteSession = async (id: string): Promise<{ error?: string }> => {
     const session = sessions.value.find((s) => s._id === id)
-    if (!session) return
+    if (!session) return { error: 'Không tìm thấy buổi chơi cần xóa.' }
 
-    const updatedPlayers = reverseBatchSession(players.value, session)
-    updatedPlayers.forEach((updated) => {
-      const idx = players.value.findIndex((p) => p._id === updated._id)
-      if (idx !== -1) players.value[idx] = updated
-    })
+    const updatedById = new Map(
+      reverseBatchSession(players.value, session).map((p) => [p._id, p]),
+    )
+    const nextPlayers = players.value.map((p) => updatedById.get(p._id) ?? p)
 
-    sessions.value = sessions.value.filter((s) => s._id !== id)
-
+    let sessionRemoved = false
     try {
-      await store.players.saveAll(players.value)
+      await store.matches.clearSession(id)
       await store.sessions.remove(id)
+      sessionRemoved = true
+
+      if (updatedById.size > 0) {
+        await store.players.saveAll(nextPlayers)
+      }
     } catch (err) {
       console.error('Xóa buổi chơi thất bại.', err)
+      if (sessionRemoved) {
+        try {
+          await store.sessions.add(session)
+        } catch (rollbackErr) {
+          console.error('Khôi phục buổi chơi thất bại.', rollbackErr)
+        }
+      }
+      await load()
+      return { error: 'Xóa buổi chơi thất bại, vui lòng thử lại.' }
     }
+
+    players.value = nextPlayers
+    sessions.value = sessions.value.filter((s) => s._id !== id)
+    return {}
   }
 
   return {

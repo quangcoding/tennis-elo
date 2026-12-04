@@ -122,7 +122,8 @@ const seasons: SeasonRepository = {
 
 const matches: MatchRepository = {
   async getAll() {
-    return read<MatchRecord[]>(LOCAL_STORAGE_MATCHES_KEY, [])
+    const list = read<MatchRecord[]>(LOCAL_STORAGE_MATCHES_KEY, [])
+    return [...list].sort((a, b) => b.played_at.localeCompare(a.played_at))
   },
 
   async add(match) {
@@ -136,6 +137,14 @@ const matches: MatchRepository = {
     write(
       LOCAL_STORAGE_MATCHES_KEY,
       list.filter((m) => m.id !== id),
+    )
+  },
+
+  async clearSession(sessionId) {
+    const list = read<MatchRecord[]>(LOCAL_STORAGE_MATCHES_KEY, [])
+    write(
+      LOCAL_STORAGE_MATCHES_KEY,
+      list.map((m) => (m.session_id === sessionId ? { ...m, session_id: null } : m)),
     )
   },
 }

@@ -1,4 +1,39 @@
-// --- Pure presentation helpers (no Vue / no persistence) ---
+// --- Pure presentation & local-date helpers (no Vue / no persistence) ---
+
+const DATE_ONLY_RE = /^(\d{4})-(\d{2})-(\d{2})$/
+
+/**
+ * Parse either a date-only string (`YYYY-MM-DD`) in local time or an ISO timestamp.
+ * Avoids JS's UTC-midnight parsing pitfall for `new Date('YYYY-MM-DD')`.
+ */
+export const parseLocalDate = (dateStr: string): Date => {
+  const match = DATE_ONLY_RE.exec(dateStr.trim())
+  if (match) {
+    const year = Number(match[1])
+    const month = Number(match[2])
+    const day = Number(match[3])
+    return new Date(year, month - 1, day)
+  }
+  return new Date(dateStr)
+}
+
+/**
+ * Convert a `Date` or ISO/date string to `YYYY-MM-DD` in the user's local timezone
+ * (e.g. `Asia/Ho_Chi_Minh` UTC+7), instead of UTC (`toISOString().slice(0, 10)`).
+ */
+export const toLocalDateString = (input: Date | string = new Date()): string => {
+  if (typeof input === 'string' && DATE_ONLY_RE.test(input.trim())) {
+    return input.trim()
+  }
+  const d = input instanceof Date ? input : parseLocalDate(input)
+  const year = d.getFullYear()
+  const month = String(d.getMonth() + 1).padStart(2, '0')
+  const day = String(d.getDate()).padStart(2, '0')
+  return `${year}-${month}-${day}`
+}
+
+/** Convert a local `YYYY-MM-DD` date string to its local start-of-day ISO timestamp. */
+export const localDateToIso = (dateStr: string): string => parseLocalDate(dateStr).toISOString()
 
 /** Compute initials for avatar (e.g. "Nguyễn Văn Hùng" -> "NVH"). */
 export const getInitials = (name: string): string => {
@@ -30,15 +65,15 @@ export const getAvatarGradient = (name: string): string => {
   return AVATAR_GRADIENTS[idx]!
 }
 
-/** Format an ISO string as dd/mm/yyyy. */
+/** Format an ISO or YYYY-MM-DD string as dd/mm/yyyy in local time. */
 export const formatDate = (isoString: string): string => {
-  const d = new Date(isoString)
+  const d = parseLocalDate(isoString)
   return `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}/${d.getFullYear()}`
 }
 
 /** Relative date for recent matches (e.g. "2 giờ trước", "Hôm qua"). */
 export const formatRelativeDate = (isoString: string): string => {
-  const d = new Date(isoString)
+  const d = parseLocalDate(isoString)
   const now = new Date()
   const diffTime = Math.abs(now.getTime() - d.getTime())
   const diffDays = Math.floor(diffTime / (1000 * 60 * 60 * 24))
@@ -56,9 +91,9 @@ export const formatRelativeDate = (isoString: string): string => {
   return formatDate(isoString)
 }
 
-/** Quarter label for a date string, e.g. "2026-Q3". */
+/** Quarter label for a date string in local time, e.g. "2026-Q3". */
 export const getQuarter = (dateStr: string): string => {
-  const d = new Date(dateStr)
+  const d = parseLocalDate(dateStr)
   const q = Math.ceil((d.getMonth() + 1) / 3)
   return `${d.getFullYear()}-Q${q}`
 }

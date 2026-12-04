@@ -70,11 +70,13 @@ export function usePlayersManager() {
       history: [initialScore],
     }
 
-    players.value.push(player)
     try {
       await store.players.create(player)
+      players.value.push(player)
     } catch (err) {
       console.error('Lưu tuyển thủ mới thất bại.', err)
+      await load()
+      return { error: 'Lưu tuyển thủ mới thất bại, vui lòng thử lại.' }
     }
     return { player }
   }
@@ -99,28 +101,40 @@ export function usePlayersManager() {
     const player = players.value.find((p) => p._id === input._id)
     if (!player) return { error: 'Không tìm thấy tuyển thủ cần sửa.' }
 
-    if (player.initial_score !== initialScore && player.history.length > 0) {
-      player.history[0] = initialScore
+    const updatedHistory = [...player.history]
+    if (player.initial_score !== initialScore && updatedHistory.length > 0) {
+      updatedHistory[0] = initialScore
     }
-    player.name = name
-    player.initial_score = initialScore
-    player.current_score = currentScore
+    const updatedPlayer: Player = {
+      ...player,
+      name,
+      initial_score: initialScore,
+      current_score: currentScore,
+      history: updatedHistory,
+    }
 
     try {
-      await store.players.update(player)
+      await store.players.update(updatedPlayer)
+      const idx = players.value.findIndex((p) => p._id === updatedPlayer._id)
+      if (idx !== -1) players.value[idx] = updatedPlayer
     } catch (err) {
       console.error('Cập nhật tuyển thủ thất bại.', err)
+      await load()
+      return { error: 'Cập nhật tuyển thủ thất bại, vui lòng thử lại.' }
     }
-    return { player }
+    return { player: updatedPlayer }
   }
 
-  const deletePlayer = async (id: string) => {
-    players.value = players.value.filter((p) => p._id !== id)
+  const deletePlayer = async (id: string): Promise<{ error?: string }> => {
     try {
       await store.players.remove(id)
+      players.value = players.value.filter((p) => p._id !== id)
     } catch (err) {
       console.error('Xóa tuyển thủ thất bại.', err)
+      await load()
+      return { error: 'Xóa tuyển thủ thất bại, vui lòng thử lại.' }
     }
+    return {}
   }
 
   return {

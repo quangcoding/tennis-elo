@@ -85,7 +85,11 @@ const handleDeletePlayer = async (id: string, name: string) => {
       : `Bạn có chắc chắn muốn xóa tuyển thủ ${name} khỏi danh sách?`
 
   if (confirm(message)) {
-    await deletePlayer(id)
+    const { error } = await deletePlayer(id)
+    if (error) {
+      showToast(error, 'error')
+      return
+    }
     showToast(`Đã xóa tuyển thủ ${name}!`)
   }
 }

@@ -16,21 +16,20 @@ const players: PlayerRepository = {
   },
 
   async saveAll(list) {
-    const updates = list.map((player) =>
-      supabase
-        .from('players')
-        .update({
-          current_score: player.current_score,
-          history: player.history,
-          losses: player.losses,
-          wins: player.wins,
-          matches_played: player.matches_played,
-        })
-        .eq('_id', player._id),
-    )
-    const results = await Promise.all(updates)
-    const failed = results.find((r) => r.error)
-    if (failed?.error) throw failed.error
+    if (list.length === 0) return
+    const rows = list.map((player) => ({
+      _id: player._id,
+      name: player.name,
+      initial_score: player.initial_score,
+      current_score: player.current_score,
+      created_at: player.created_at,
+      matches_played: player.matches_played,
+      wins: player.wins,
+      losses: player.losses,
+      history: player.history,
+    }))
+    const { error } = await supabase.from('players').upsert(rows, { onConflict: '_id' })
+    if (error) throw error
   },
 
   async create(player) {
@@ -122,7 +121,10 @@ const seasons: SeasonRepository = {
 
 const matches: MatchRepository = {
   async getAll() {
-    const { data, error } = await supabase.from('matches').select('*')
+    const { data, error } = await supabase
+      .from('matches')
+      .select('*')
+      .order('played_at', { ascending: false })
     if (error) throw error
     return (data ?? []) as MatchRecord[]
   },
@@ -134,6 +136,14 @@ const matches: MatchRepository = {
 
   async remove(id) {
     const { error } = await supabase.from('matches').delete().eq('id', id)
+    if (error) throw error
+  },
+
+  async clearSession(sessionId) {
+    const { error } = await supabase
+      .from('matches')
+      .update({ session_id: null })
+      .eq('session_id', sessionId)
     if (error) throw error
   },
 }

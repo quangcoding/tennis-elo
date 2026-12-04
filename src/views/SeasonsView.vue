@@ -2,7 +2,7 @@
 import { ref, computed, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import type { BatchSession, Season } from '@/domain/types'
-import { formatDate } from '@/services/format'
+import { formatDate, toLocalDateString } from '@/services/format'
 import { useSeasonsManager } from '@/composables/useSeasonsManager'
 
 const router = useRouter()
@@ -111,7 +111,7 @@ const backToSeasonList = () => {
 const openEditSessionModal = (session: BatchSession) => {
   editSessionForm.value = {
     _id: session._id,
-    date: session.date.slice(0, 10),
+    date: toLocalDateString(session.date),
     note: session.note,
     season_id: session.season_id,
   }
@@ -137,7 +137,11 @@ const handleDeleteSession = async (session: BatchSession) => {
     )
   )
     return
-  await deleteSession(session._id)
+  const { error } = await deleteSession(session._id)
+  if (error) {
+    showToast(error, 'error')
+    return
+  }
   showToast('Đã xóa buổi chơi!')
 }
 
