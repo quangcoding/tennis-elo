@@ -51,7 +51,6 @@ const {
   cancelMatch,
   shiftSelectedMonth,
   resetToCurrentMonth,
-  statsHero,
   filteredPlayers,
   matchesByDay,
   matchDayEntries,
@@ -438,35 +437,6 @@ const svgAreaPath = computed(() => {
             <span>{{ toastMessage }}</span>
           </div>
         </transition>
-
-        <!-- Hero Stats Cards Slider -->
-        <div class="px-4 pt-4 pb-2">
-          <div
-            class="bg-gradient-to-br from-slate-800 to-slate-900 border border-slate-700/80 rounded-2xl p-4 shadow-xl relative overflow-hidden">
-            <!-- Decorative Tennis Ball Graphic background -->
-            <div class="absolute -right-8 -bottom-8 opacity-[0.04] text-lime-400 w-36 h-36 pointer-events-none">
-              <svg fill="currentColor" viewBox="0 0 24 24" class="w-full h-full">
-                <path
-                  d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 18c-3.31 0-6-2.69-6-6s2.69-6 6-6 6 2.69 6 6-2.69 6-6 6z" />
-              </svg>
-            </div>
-
-            <div class="grid grid-cols-3 divide-x divide-slate-700/80 text-center relative z-10">
-              <div class="px-1">
-                <span class="text-xs uppercase font-bold text-slate-400 tracking-wide">Tay Vợt</span>
-                <p class="text-2xl font-black text-lime-400 mt-1 leading-tight">{{ statsHero.total }}</p>
-              </div>
-              <div class="px-1">
-                <span class="text-xs uppercase font-bold text-slate-400 tracking-wide">Elo TB</span>
-                <p class="text-2xl font-black text-slate-50 mt-1 leading-tight">{{ statsHero.avgElo }}</p>
-              </div>
-              <div class="px-1">
-                <span class="text-xs uppercase font-bold text-slate-400 tracking-wide">Tổng Trận</span>
-                <p class="text-2xl font-black text-slate-50 mt-1 leading-tight">{{ statsHero.totalMatches }}</p>
-              </div>
-            </div>
-          </div>
-        </div>
 
         <!-- View Controls: Tabs, Search Bar, Filters -->
         <div
