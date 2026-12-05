@@ -44,6 +44,9 @@ const players: PlayerRepository = {
         name: player.name,
         initial_score: player.initial_score,
         current_score: player.current_score,
+        matches_played: player.matches_played,
+        wins: player.wins,
+        losses: player.losses,
         history: player.history,
       })
       .eq('_id', player._id)
@@ -131,6 +134,23 @@ const matches: MatchRepository = {
 
   async add(match) {
     const { error } = await supabase.from('matches').insert([match])
+    if (error) throw error
+  },
+
+  async update(match) {
+    const { error } = await supabase
+      .from('matches')
+      .update({
+        winner_ids: match.winner_ids,
+        winner_names: match.winner_names,
+        loser_ids: match.loser_ids,
+        loser_names: match.loser_names,
+        score: match.score,
+        elo_change: match.elo_change,
+        played_at: match.played_at,
+        session_id: match.session_id,
+      })
+      .eq('id', match.id)
     if (error) throw error
   },
 

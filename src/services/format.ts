@@ -97,3 +97,20 @@ export const getQuarter = (dateStr: string): string => {
   const q = Math.ceil((d.getMonth() + 1) / 3)
   return `${d.getFullYear()}-Q${q}`
 }
+
+/** Format a `Date` or ISO string as `YYYY-MM-DDTHH:mm` in local time for datetime-local inputs. */
+export const toLocalDateTimeInput = (input: Date | string = new Date()): string => {
+  const d = input instanceof Date ? input : parseLocalDate(input)
+  const datePart = toLocalDateString(d)
+  const hours = String(d.getHours()).padStart(2, '0')
+  const minutes = String(d.getMinutes()).padStart(2, '0')
+  return `${datePart}T${hours}:${minutes}`
+}
+
+/** Format an ISO string as `dd/mm/yyyy HH:mm` in local time. */
+export const formatDateTime = (isoString: string): string => {
+  const d = parseLocalDate(isoString)
+  const hours = String(d.getHours()).padStart(2, '0')
+  const minutes = String(d.getMinutes()).padStart(2, '0')
+  return `${formatDate(isoString)} ${hours}:${minutes}`
+}

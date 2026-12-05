@@ -132,6 +132,13 @@ const matches: MatchRepository = {
     write(LOCAL_STORAGE_MATCHES_KEY, list)
   },
 
+  async update(match) {
+    const list = read<MatchRecord[]>(LOCAL_STORAGE_MATCHES_KEY, [])
+    const idx = list.findIndex((m) => m.id === match.id)
+    if (idx !== -1) list[idx] = match
+    write(LOCAL_STORAGE_MATCHES_KEY, list)
+  },
+
   async remove(id) {
     const list = read<MatchRecord[]>(LOCAL_STORAGE_MATCHES_KEY, [])
     write(

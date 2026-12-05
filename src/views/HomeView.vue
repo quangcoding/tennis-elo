@@ -1,14 +1,22 @@
 <script setup lang="ts">
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, onMounted, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import type { MatchRecord, Player } from '@/domain/types'
 import { GUEST_NAME, isGuestId, makeGuestId } from '@/domain/constants'
 import { getAvatarGradient, getInitials, formatDate, formatRelativeDate } from '@/services/format'
+import { useAdminAuth } from '@/composables/useAdminAuth'
 import { useLeaderboard, type MatchSuccess } from '@/composables/useLeaderboard'
 
 const route = useRoute()
 const router = useRouter()
 const isDev = import.meta.env.DEV
+const {
+  isAuthenticated: isAdmin,
+  isDefaultPin,
+  checkAuth,
+  login: loginAdmin,
+  logout: logoutAdmin,
+} = useAdminAuth()
 
 // All data-driven state & actions come from the composable (storage-agnostic via DI).
 const {
@@ -46,6 +54,12 @@ const showDetailModal = ref(false)
 const showFabMenu = ref(false)
 const activePlayer = ref<Player | null>(null)
 
+// --- Admin PIN login modal state ---
+const showAdminLoginModal = ref(false)
+const adminPin = ref('')
+const showAdminPin = ref(false)
+const adminPinError = ref('')
+
 // Toast feedback for quick actions (e.g. confirming the day's Elo update)
 const toastMessage = ref('')
 const toastType = ref<'success' | 'error'>('success')
@@ -69,6 +83,7 @@ const hoveredChartPoint = ref<{ x: number; y: number; val: number; idx: number }
 
 // --- Initialization ---
 onMounted(async () => {
+  checkAuth()
   if (route.query.tab === 'matches') {
     currentTab.value = 'matches'
   } else if (route.query.tab === 'leaderboard') {
@@ -76,6 +91,75 @@ onMounted(async () => {
   }
   await init()
 })
+
+watch(
+  () => route.query.adminLogin,
+  (val) => {
+    if (val === '1' && !checkAuth()) {
+      adminPin.value = ''
+      adminPinError.value = ''
+      showAdminLoginModal.value = true
+    }
+  },
+  { immediate: true },
+)
+
+const openAdminLoginModal = () => {
+  adminPin.value = ''
+  adminPinError.value = ''
+  showAdminPin.value = false
+  showAdminLoginModal.value = true
+}
+
+const closeAdminLoginModal = () => {
+  showAdminLoginModal.value = false
+  adminPin.value = ''
+  adminPinError.value = ''
+  if (route.query.adminLogin || route.query.redirect) {
+    const query = route.query.tab ? { tab: route.query.tab } : {}
+    void router.replace({ path: '/', query })
+  }
+}
+
+const handleAdminPinInput = (e: Event) => {
+  const target = e.target as HTMLInputElement
+  const cleaned = target.value.replace(/\D/g, '').slice(0, 6)
+  adminPin.value = cleaned
+  target.value = cleaned
+  if (adminPinError.value) adminPinError.value = ''
+}
+
+const submitAdminPin = () => {
+  adminPinError.value = ''
+  if (adminPin.value.length !== 6) {
+    adminPinError.value = 'Vui lòng nhập đủ 6 chữ số.'
+    return
+  }
+  if (!loginAdmin(adminPin.value)) {
+    adminPinError.value = 'Mã PIN không đúng.'
+    return
+  }
+  showAdminLoginModal.value = false
+  adminPin.value = ''
+  showToast('Đã đăng nhập quyền Admin (hiệu lực 24 giờ)!')
+
+  const redirectTarget = route.query.redirect
+  if (typeof redirectTarget === 'string' && redirectTarget.startsWith('/')) {
+    void router.replace(redirectTarget)
+    return
+  }
+  if (route.query.adminLogin || route.query.redirect) {
+    const query = route.query.tab ? { tab: route.query.tab } : {}
+    void router.replace({ path: '/', query })
+  }
+}
+
+const handleAdminLogout = () => {
+  logoutAdmin()
+  showFabMenu.value = false
+  showAddMatchModal.value = false
+  showToast('Đã đăng xuất khỏi quyền Admin.')
+}
 
 // Toggle a player in the winner/loser selection (max 2 per side)
 const toggleWinner = (id: string) => {
@@ -156,10 +240,12 @@ const openPlayerDetails = (player: Player) => {
 
 // --- FAB quick-action popover ---
 const openFabMenu = () => {
+  if (!checkAuth()) return
   openAddMatch()
   showFabMenu.value = true
 }
 const openAddMatchModal = () => {
+  if (!checkAuth()) return
   showFabMenu.value = false
   showAddMatchModal.value = true
 }
@@ -294,17 +380,35 @@ const svgAreaPath = computed(() => {
         </div>
         <!-- Header Action Buttons -->
         <div class="flex items-center space-x-2 shrink-0">
-          <!-- Batch Update Button -->
-          <button @click="router.push('/batch-update')"
-            class="min-w-11 min-h-11 px-3 rounded-xl bg-lime-500/15 hover:bg-lime-500/25 active:scale-95 text-lime-400 hover:text-lime-300 transition-all border border-lime-500/30 flex items-center justify-center gap-1.5 text-sm font-bold cursor-pointer"
-            title="Cập nhật Elo hàng loạt theo buổi">
-            <!-- Calendar/batch icon -->
-            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+          <!-- Admin Login / Admin Panel Button -->
+          <button v-if="!isAdmin" type="button" @click="openAdminLoginModal"
+            class="min-w-11 min-h-11 px-3 rounded-xl bg-slate-800/90 hover:bg-slate-700 active:scale-95 text-slate-300 hover:text-lime-400 transition-all border border-slate-700/70 flex items-center justify-center gap-1.5 text-xs font-bold cursor-pointer"
+            title="Đăng nhập Admin">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
               <path stroke-linecap="round" stroke-linejoin="round"
-                d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4" />
+                d="M16.5 10.5V6.75a4.5 4.5 0 10-9 0v3.75m-.75 11.25h10.5a2.25 2.25 0 002.25-2.25v-6.75a2.25 2.25 0 00-2.25-2.25H6.75a2.25 2.25 0 00-2.25 2.25v6.75a2.25 2.25 0 002.25 2.25z" />
             </svg>
-            <span class="text-xs">Buổi</span>
+            <span>Admin</span>
           </button>
+          <template v-else>
+            <button type="button" @click="router.push('/admin')"
+              class="min-w-11 min-h-11 px-3 rounded-xl bg-lime-500/15 hover:bg-lime-500/25 active:scale-95 text-lime-400 hover:text-lime-300 transition-all border border-lime-500/30 flex items-center justify-center gap-1.5 text-xs font-bold cursor-pointer"
+              title="Mở trang quản trị Admin">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round"
+                  d="M9 12.75L11.25 15 15 9.75m-3-7.036A11.959 11.959 0 013.598 6 11.99 11.99 0 003 9.749c0 5.592 3.824 10.29 9 11.623 5.176-1.332 9-6.03 9-11.622 0-1.31-.21-2.571-.598-3.751h-.152c-3.196 0-6.1-1.248-8.25-3.285z" />
+              </svg>
+              <span>Admin</span>
+            </button>
+            <button type="button" @click="handleAdminLogout"
+              class="w-11 h-11 rounded-xl bg-slate-800/90 hover:bg-red-900/40 active:scale-95 text-slate-300 hover:text-red-400 transition-all border border-slate-700/60 flex items-center justify-center cursor-pointer"
+              title="Đăng xuất Admin" aria-label="Đăng xuất Admin">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round"
+                  d="M15.75 9V5.25A2.25 2.25 0 0013.5 3h-6a2.25 2.25 0 00-2.25 2.25v13.5A2.25 2.25 0 007.5 21h6a2.25 2.25 0 002.25-2.25V15m3 0l3-3m0 0l-3-3m3 3H9" />
+              </svg>
+            </button>
+          </template>
 
           <!-- Reset DB Action Button (dev only to protect production data) -->
           <button v-if="isDev" type="button" @click="resetToDefault" :disabled="resetLoading"
@@ -321,6 +425,21 @@ const svgAreaPath = computed(() => {
 
       <!-- Main Scrollable Content Box -->
       <div class="flex-1 overflow-y-auto pb-28 bg-slate-900/20">
+        <!-- Global Toast Notification (when Quick Add Sheet is closed) -->
+        <transition enter-active-class="transition duration-300 ease-out"
+          enter-from-class="transform -translate-y-4 opacity-0" enter-to-class="transform translate-y-0 opacity-100"
+          leave-active-class="transition duration-200 ease-in" leave-from-class="transform translate-y-0 opacity-100"
+          leave-to-class="transform -translate-y-4 opacity-0">
+          <div v-if="toastMessage && !showFabMenu"
+            class="mx-4 mt-3 p-3.5 rounded-xl border flex items-center space-x-2 text-sm font-semibold"
+            :class="toastType === 'success'
+              ? 'bg-emerald-950/80 border-emerald-500/30 text-emerald-400'
+              : 'bg-red-950/80 border-red-500/30 text-red-400'
+              ">
+            <span>{{ toastMessage }}</span>
+          </div>
+        </transition>
+
         <!-- Hero Stats Cards Slider -->
         <div class="px-4 pt-4 pb-2">
           <div
@@ -566,8 +685,8 @@ const svgAreaPath = computed(() => {
           <span class="text-xs font-bold tracking-wide">Hạng</span>
         </button>
 
-        <!-- Dynamic Action Plus Button (FAB) -->
-        <button @click="showFabMenu ? (showFabMenu = false) : openFabMenu()"
+        <!-- Dynamic Action Plus Button (FAB) — Admin only -->
+        <button v-if="isAdmin" type="button" @click="showFabMenu ? (showFabMenu = false) : openFabMenu()"
           class="w-14 h-14 rounded-full bg-gradient-to-tr from-lime-400 to-emerald-500 text-slate-950 flex items-center justify-center shadow-xl shadow-lime-500/25 -translate-y-4 hover:scale-105 active:scale-95 transition-all focus:outline-none cursor-pointer relative z-40"
           aria-label="Ghi nhận nhanh">
           <!-- Plus Icon -->
@@ -597,7 +716,7 @@ const svgAreaPath = computed(() => {
       <transition enter-active-class="transition duration-300 ease-out" enter-from-class="transform translate-y-full"
         enter-to-class="transform translate-y-0" leave-active-class="transition duration-200 ease-in"
         leave-from-class="transform translate-y-0" leave-to-class="transform translate-y-full">
-        <div v-if="showFabMenu"
+        <div v-if="isAdmin && showFabMenu"
           class="absolute inset-x-0 bottom-0 max-h-[92%] bg-slate-900 border-t border-slate-700 rounded-t-3xl shadow-2xl z-40 overflow-y-auto flex flex-col pb-[calc(1.5rem+env(safe-area-inset-bottom))]">
           <!-- Drag Handle -->
           <div class="w-12 h-1.5 bg-slate-600 rounded-full mx-auto my-3 shrink-0"></div>
@@ -741,14 +860,14 @@ const svgAreaPath = computed(() => {
       </transition>
 
       <!-- Backdrop for Quick Add Sheet -->
-      <div v-if="showFabMenu" @click="showFabMenu = false"
+      <div v-if="isAdmin && showFabMenu" @click="showFabMenu = false"
         class="absolute inset-0 bg-slate-950/80 backdrop-blur-sm z-30"></div>
 
       <!-- MODAL 1: ADD MATCH SHEET (Slide up bottom sheet panel) -->
       <transition enter-active-class="transition duration-300 ease-out" enter-from-class="transform translate-y-full"
         enter-to-class="transform translate-y-0" leave-active-class="transition duration-200 ease-in"
         leave-from-class="transform translate-y-0" leave-to-class="transform translate-y-full">
-        <div v-if="showAddMatchModal"
+        <div v-if="isAdmin && showAddMatchModal"
           class="absolute inset-x-0 bottom-0 max-h-[90%] bg-slate-900 border-t border-slate-700 rounded-t-3xl shadow-2xl z-40 overflow-y-auto flex flex-col pb-[calc(1.5rem+env(safe-area-inset-bottom))]">
           <!-- Drag Handle -->
           <div class="w-12 h-1.5 bg-slate-600 rounded-full mx-auto my-3 shrink-0"></div>
@@ -1018,8 +1137,69 @@ const svgAreaPath = computed(() => {
       </transition>
 
       <!-- Backdrop for Modal 1 (Simulate Match Sheet) -->
-      <div v-if="showAddMatchModal" @click="closeAddMatchModal"
+      <div v-if="isAdmin && showAddMatchModal" @click="closeAddMatchModal"
         class="absolute inset-0 bg-slate-950/80 backdrop-blur-sm z-30"></div>
+
+      <!-- MODAL: ADMIN 6-DIGIT PIN LOGIN -->
+      <div v-if="showAdminLoginModal"
+        class="absolute inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/85 backdrop-blur-sm"
+        @click.self="closeAdminLoginModal">
+        <div class="w-full max-w-sm bg-slate-900 border border-slate-700 rounded-3xl shadow-2xl overflow-hidden">
+          <div class="px-5 py-4 border-b border-slate-800 flex items-center justify-between">
+            <div>
+              <h2 class="text-base font-extrabold text-slate-100">Đăng nhập Admin</h2>
+              <p class="text-xs text-slate-400 mt-0.5">Nhập mã PIN 6 chữ số (hiệu lực 24 giờ)</p>
+            </div>
+            <button type="button" @click="closeAdminLoginModal"
+              class="w-9 h-9 rounded-full bg-slate-800 text-slate-300 hover:text-slate-100 flex items-center justify-center cursor-pointer"
+              aria-label="Đóng">
+              ✕
+            </button>
+          </div>
+
+          <form class="p-5 space-y-4" @submit.prevent="submitAdminPin">
+            <div v-if="adminPinError"
+              class="p-3 bg-red-950/80 border border-red-500/30 text-red-300 rounded-xl text-sm font-semibold">
+              {{ adminPinError }}
+            </div>
+
+            <div class="space-y-2.5">
+              <div class="relative">
+                <input :value="adminPin" @input="handleAdminPinInput"
+                  :type="showAdminPin ? 'text' : 'password'" inputmode="numeric" maxlength="6"
+                  autocomplete="one-time-code" placeholder="••••••" autofocus
+                  class="w-full bg-slate-950 text-center font-mono text-2xl tracking-[0.5em] text-slate-100 px-4 py-3.5 rounded-xl border border-slate-700/80 placeholder-slate-600 focus:outline-none focus:border-lime-500/70" />
+                <button type="button" @click="showAdminPin = !showAdminPin"
+                  class="absolute inset-y-0 right-0 px-3 text-xs font-bold text-slate-400 hover:text-slate-200 cursor-pointer">
+                  {{ showAdminPin ? 'Ẩn' : 'Hiện' }}
+                </button>
+              </div>
+
+              <!-- 6-dot progress indicator -->
+              <div class="flex justify-center gap-2">
+                <span v-for="i in 6" :key="i"
+                  class="w-2.5 h-2.5 rounded-full transition-colors"
+                  :class="i <= adminPin.length ? 'bg-lime-400' : 'bg-slate-700'"></span>
+              </div>
+
+              <p v-if="isDefaultPin" class="text-[11px] text-amber-400/90 text-center">
+                Đang dùng mã PIN mặc định (chưa cấu hình VITE_ADMIN_PIN).
+              </p>
+            </div>
+
+            <div class="flex items-center gap-2 pt-1">
+              <button type="button" @click="closeAdminLoginModal"
+                class="flex-1 py-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-sm font-bold cursor-pointer">
+                Hủy
+              </button>
+              <button type="submit" :disabled="adminPin.length !== 6"
+                class="flex-1 py-3 rounded-xl bg-gradient-to-r from-lime-400 to-emerald-500 text-slate-950 font-extrabold text-sm cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed">
+                Xác nhận
+              </button>
+            </div>
+          </form>
+        </div>
+      </div>
 
       <!-- MODAL 2: PLAYER PROFILE DETAILS (Full detail view & Elo graph) -->
       <transition enter-active-class="transition duration-300 ease-out" enter-from-class="transform translate-y-full"

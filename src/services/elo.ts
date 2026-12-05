@@ -184,7 +184,7 @@ export const computeMatchResult = (
   players: Player[],
   winnerIds: string[],
   loserIds: string[],
-  opts: { score: string; playedAt: string; sessionId: string | null },
+  opts: { score: string; playedAt: string; sessionId: string | null; eloChange?: number },
 ): MatchComputation => {
   const clone = (p: Player): Player => ({ ...p, history: [...p.history] })
   const resolveName = (id: string) => (isGuestId(id) ? GUEST_NAME : (players.find((p) => p._id === id)?.name ?? ''))
@@ -197,7 +197,7 @@ export const computeMatchResult = (
     .filter((p): p is Player => Boolean(p))
     .map(clone)
 
-  const eloChange = ELO_PER_MATCH
+  const eloChange = opts.eloChange ?? ELO_PER_MATCH
 
   const winners: PlayerEloChange[] = []
   const losers: PlayerEloChange[] = []
@@ -406,3 +406,25 @@ export const reverseMatchResult = (
 
   return updatedPlayers
 }
+
+/**
+ * Replays every player's full timeline (matches + offline session penalties)
+ * starting from `player.initial_score`. Pure — callers persist via `saveAll`.
+ */
+export const recalculateAllPlayers = (
+  players: Player[],
+  matches: MatchRecord[],
+  sessions: BatchSession[],
+): Player[] =>
+  players.map((player) => {
+    const events = getPlayerTimelineEvents(player._id, matches, sessions)
+    const replayed = replayEventsFrom(player.initial_score, events)
+    return {
+      ...player,
+      current_score: replayed.score,
+      history: replayed.history,
+      matches_played: replayed.matchesPlayed,
+      wins: replayed.wins,
+      losses: replayed.losses,
+    }
+  })

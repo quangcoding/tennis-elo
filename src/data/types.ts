@@ -24,6 +24,7 @@ export interface SessionRepository {
 export interface MatchRepository {
   getAll(): Promise<MatchRecord[]>
   add(match: MatchRecord): Promise<void>
+  update(match: MatchRecord): Promise<void>
   remove(id: string): Promise<void>
   /** Detach all matches belonging to a session (`session_id = null`). */
   clearSession(sessionId: string): Promise<void>
