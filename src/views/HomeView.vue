@@ -438,108 +438,115 @@ const svgAreaPath = computed(() => {
           </div>
         </transition>
 
-        <!-- View Controls: Tabs, Search Bar, Filters -->
+        <!-- View Controls: Compact Sticky Search, Sort & Filters -->
         <div
           v-show="currentTab === 'leaderboard' || currentTab === 'monthly_gain'"
-          class="px-4 pt-2 pb-3 sticky top-0 bg-slate-900/95 backdrop-blur-md z-20">
-          <!-- Search & Filter Controls -->
-          <div v-show="currentTab === 'leaderboard'" class="space-y-2.5">
-            <!-- Search bar -->
-            <div class="relative">
-              <span class="absolute inset-y-0 left-0 flex items-center pl-3.5 pointer-events-none text-slate-400">
-                <svg class="w-5 h-5 fill-none stroke-current" stroke-width="2.2" viewBox="0 0 24 24">
-                  <path stroke-linecap="round" stroke-linejoin="round"
-                    d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
-                </svg>
-              </span>
-              <input v-model="searchQuery" type="text" placeholder="Tìm kiếm tay vợt..."
-                class="w-full bg-slate-950/95 text-base text-slate-100 pl-11 pr-11 py-3 rounded-xl border border-slate-700/80 placeholder-slate-500 focus:outline-none focus:border-lime-500/70 transition-colors" />
-              <button v-if="searchQuery" @click="searchQuery = ''"
-                class="absolute inset-y-0 right-0 flex items-center justify-center w-11 text-slate-400 hover:text-slate-200 cursor-pointer"
-                aria-label="Xóa tìm kiếm">
-                <!-- Close icon -->
-                <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
-                  <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
-                </svg>
-              </button>
+          class="px-4 py-2 sticky top-0 bg-slate-900/95 backdrop-blur-md border-b border-slate-800/60 z-20">
+          <!-- Leaderboard Controls: 2 compact rows -->
+          <div v-show="currentTab === 'leaderboard'" class="space-y-2">
+            <!-- Row 1: Search + Compact Sort -->
+            <div class="flex items-center gap-2">
+              <div class="relative flex-1 min-w-0">
+                <span class="absolute inset-y-0 left-0 flex items-center pl-3 pointer-events-none text-slate-400">
+                  <svg class="w-4 h-4 fill-none stroke-current" stroke-width="2.2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round"
+                      d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+                  </svg>
+                </span>
+                <input v-model="searchQuery" type="text" placeholder="Tìm tay vợt..."
+                  class="w-full h-10 bg-slate-950/95 text-sm text-slate-100 pl-9 pr-8 rounded-xl border border-slate-700/80 placeholder-slate-500 focus:outline-none focus:border-lime-500/70 transition-colors" />
+                <button v-if="searchQuery" type="button" @click="searchQuery = ''"
+                  class="absolute inset-y-0 right-0 flex items-center justify-center w-8 text-slate-400 hover:text-slate-200 cursor-pointer"
+                  aria-label="Xóa tìm kiếm">
+                  <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+                  </svg>
+                </button>
+              </div>
+
+              <div class="relative shrink-0">
+                <span class="absolute inset-y-0 left-2.5 flex items-center pointer-events-none text-slate-400">
+                  <svg class="w-3.5 h-3.5 fill-none stroke-current" stroke-width="2.2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round"
+                      d="M3 4h13M3 8h9m-9 4h6m4 0l4-4m0 0l4 4m-4-4v12" />
+                  </svg>
+                </span>
+                <select v-model="sortBy" aria-label="Sắp xếp"
+                  class="h-10 bg-slate-950 border border-slate-700/80 text-xs font-bold text-slate-200 pl-7 pr-6 rounded-xl appearance-none focus:outline-none focus:border-lime-500/70 cursor-pointer">
+                  <option value="rank_desc">Elo cao</option>
+                  <option value="rank_asc">Elo thấp</option>
+                  <option value="name">Tên A-Z</option>
+                  <option value="improvement">Tiến bộ</option>
+                </select>
+                <span class="absolute inset-y-0 right-2 flex items-center pointer-events-none text-slate-500">
+                  <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7" />
+                  </svg>
+                </span>
+              </div>
             </div>
 
-            <!-- Filter Pills (full-width easy-tap row) -->
-            <div class="flex items-center gap-2 overflow-x-auto no-scrollbar scroll-smooth py-0.5">
+            <!-- Row 2: Segmented Filter Bar -->
+            <div class="grid grid-cols-4 gap-1 bg-slate-950/90 p-1 rounded-xl border border-slate-800/90">
               <button v-for="grp in [
                 { id: 'all', label: 'Tất cả' },
                 { id: 'high', label: 'Top' },
                 { id: 'mid', label: 'Trung' },
                 { id: 'low', label: 'F0' },
-              ]" :key="grp.id" @click="filterGroup = grp.id as any" :class="[
-                'text-sm font-bold px-4 py-2 min-h-10 rounded-xl border transition-all shrink-0 cursor-pointer active:scale-95',
+              ]" :key="grp.id" type="button" @click="filterGroup = grp.id as any" :class="[
+                'h-8 text-xs font-bold rounded-lg transition-all cursor-pointer active:scale-95',
                 filterGroup === grp.id
-                  ? 'bg-lime-500 border-lime-500 text-slate-950 shadow-md shadow-lime-500/15'
-                  : 'bg-slate-950 border-slate-700/80 text-slate-300 hover:text-slate-100',
+                  ? 'bg-lime-500 text-slate-950 shadow-sm shadow-lime-500/20'
+                  : 'text-slate-400 hover:text-slate-200',
               ]">
                 {{ grp.label }}
               </button>
             </div>
-
-            <!-- Sorting Select -->
-            <div class="relative">
-              <span class="absolute inset-y-0 left-3.5 flex items-center pointer-events-none text-slate-400">
-                <svg class="w-4 h-4 fill-none stroke-current" stroke-width="2.2" viewBox="0 0 24 24">
-                  <path stroke-linecap="round" stroke-linejoin="round"
-                    d="M3 4h13M3 8h9m-9 4h6m4 0l4-4m0 0l4 4m-4-4v12" />
-                </svg>
-              </span>
-              <select v-model="sortBy"
-                class="w-full bg-slate-950 border border-slate-700/80 text-sm font-bold text-slate-200 pl-10 pr-4 py-2.5 min-h-11 rounded-xl appearance-none focus:outline-none focus:border-lime-500/70">
-                <option value="rank_desc">Sắp xếp: Hạng cao nhất</option>
-                <option value="rank_asc">Sắp xếp: Hạng thấp nhất</option>
-                <option value="name">Sắp xếp: Tên (A-Z)</option>
-                <option value="improvement">Sắp xếp: Tiến bộ tốt nhất</option>
-              </select>
-            </div>
           </div>
 
-          <!-- Monthly Top Gain Controls -->
-          <div v-show="currentTab === 'monthly_gain'" class="space-y-2.5">
-            <!-- Month Switcher Bar -->
+          <!-- Monthly Top Gain Controls: Compact Bar + Conditional Quick Pills -->
+          <div v-show="currentTab === 'monthly_gain'" class="space-y-1.5">
             <div
-              class="bg-slate-950/95 border border-slate-700/80 rounded-xl p-1.5 flex items-center justify-between gap-2">
+              class="bg-slate-950/95 border border-slate-700/80 rounded-xl p-1 flex items-center justify-between gap-2">
               <button type="button" @click="shiftSelectedMonth(-1)"
-                class="w-10 h-10 rounded-lg bg-slate-900 hover:bg-slate-800 active:scale-95 text-slate-300 hover:text-lime-400 flex items-center justify-center transition-all cursor-pointer shrink-0"
+                class="w-9 h-9 rounded-lg bg-slate-900 hover:bg-slate-800 active:scale-95 text-slate-300 hover:text-lime-400 flex items-center justify-center transition-all cursor-pointer shrink-0"
                 aria-label="Tháng trước">
-                <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
                   <path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7" />
                 </svg>
               </button>
 
-              <div class="text-center min-w-0">
-                <p class="text-sm font-extrabold text-slate-100">{{ formatMonthYear(selectedMonth) }}</p>
-                <p v-if="selectedMonth === toLocalMonthString()"
-                  class="text-[11px] font-bold text-lime-400">
-                  Tháng hiện tại
-                </p>
+              <div class="flex items-center justify-center gap-2 min-w-0">
+                <span class="text-sm font-extrabold text-slate-100 truncate">
+                  {{ formatMonthYear(selectedMonth) }}
+                </span>
+                <span v-if="selectedMonth === toLocalMonthString()"
+                  class="px-2 py-0.5 rounded-full bg-lime-500/15 border border-lime-500/30 text-[10px] font-bold text-lime-400 shrink-0">
+                  Hiện tại
+                </span>
                 <button v-else type="button" @click="resetToCurrentMonth"
-                  class="text-[11px] font-bold text-slate-400 hover:text-lime-400 underline cursor-pointer">
-                  Về tháng hiện tại
+                  class="px-2 py-0.5 rounded-full bg-slate-800 hover:bg-slate-700 text-[10px] font-bold text-lime-400 cursor-pointer shrink-0">
+                  Tháng này
                 </button>
               </div>
 
               <button type="button" @click="shiftSelectedMonth(1)"
-                class="w-10 h-10 rounded-lg bg-slate-900 hover:bg-slate-800 active:scale-95 text-slate-300 hover:text-lime-400 flex items-center justify-center transition-all cursor-pointer shrink-0"
+                class="w-9 h-9 rounded-lg bg-slate-900 hover:bg-slate-800 active:scale-95 text-slate-300 hover:text-lime-400 flex items-center justify-center transition-all cursor-pointer shrink-0"
                 aria-label="Tháng sau">
-                <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
                   <path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7" />
                 </svg>
               </button>
             </div>
 
-            <!-- Quick Month Pills -->
-            <div class="flex items-center gap-2 overflow-x-auto no-scrollbar scroll-smooth py-0.5">
+            <!-- Quick Month Pills (only shown when > 1 month has data) -->
+            <div v-if="availableMonths.length > 1"
+              class="flex items-center gap-1.5 overflow-x-auto no-scrollbar scroll-smooth">
               <button v-for="m in availableMonths" :key="m" type="button" @click="selectedMonth = m" :class="[
-                'text-xs font-bold px-3.5 py-2 min-h-9 rounded-xl border transition-all shrink-0 cursor-pointer active:scale-95',
+                'text-[11px] font-bold px-2.5 h-7 rounded-lg border transition-all shrink-0 cursor-pointer active:scale-95',
                 selectedMonth === m
-                  ? 'bg-lime-500 border-lime-500 text-slate-950 shadow-md shadow-lime-500/15'
-                  : 'bg-slate-950 border-slate-700/80 text-slate-300 hover:text-slate-100',
+                  ? 'bg-lime-500 border-lime-500 text-slate-950'
+                  : 'bg-slate-950 border-slate-800 text-slate-400 hover:text-slate-200',
               ]">
                 {{ formatMonthYear(m) }}
               </button>
