@@ -7,10 +7,10 @@ import {
   formatDate,
   formatMonthYear,
   formatRelativeDate,
-  getAvatarGradient,
-  getInitials,
   toLocalMonthString,
 } from '@/services/format'
+import { compressAvatarToBase64 } from '@/services/image'
+import PlayerAvatar from '@/components/PlayerAvatar.vue'
 import { useAdminAuth } from '@/composables/useAdminAuth'
 import { useInfiniteList } from '@/composables/useInfiniteList'
 import { useLeaderboard, type MatchSuccess } from '@/composables/useLeaderboard'
@@ -44,6 +44,7 @@ const {
   matchSubmitLoading,
   cancellingMatchId,
   resetLoading,
+  avatarUpdating,
   playersLoading,
   secondaryLoading,
   secondaryLoaded,
@@ -51,6 +52,7 @@ const {
   ensureSecondaryLoaded,
   openAddMatch,
   resetToDefault: resetStore,
+  updatePlayerAvatar,
   submitMatch: recordMatch,
   submitMatchDayUpdate,
   cancelMatch,
@@ -71,6 +73,21 @@ const showAddMatchModal = ref(false)
 const showDetailModal = ref(false)
 const showFabMenu = ref(false)
 const activePlayer = ref<Player | null>(null)
+
+// --- Admin avatar upload / camera state ---
+const showAvatarActionSheet = ref(false)
+const avatarFeedback = ref<{ message: string; type: 'success' | 'error' } | null>(null)
+const uploadInputRef = ref<HTMLInputElement | null>(null)
+const cameraInputRef = ref<HTMLInputElement | null>(null)
+let avatarFeedbackTimer: ReturnType<typeof setTimeout> | null = null
+
+const setAvatarFeedback = (message: string, type: 'success' | 'error' = 'success') => {
+  avatarFeedback.value = { message, type }
+  if (avatarFeedbackTimer) clearTimeout(avatarFeedbackTimer)
+  avatarFeedbackTimer = setTimeout(() => {
+    avatarFeedback.value = null
+  }, 3500)
+}
 
 // --- Admin PIN login modal state ---
 const showAdminLoginModal = ref(false)
@@ -270,8 +287,63 @@ const resetToDefault = async () => {
 const openPlayerDetails = (player: Player) => {
   activePlayer.value = player
   hoveredChartPoint.value = null
+  showAvatarActionSheet.value = false
+  avatarFeedback.value = null
   showDetailModal.value = true
   void ensureSecondaryLoaded()
+}
+
+const openAvatarActionSheet = () => {
+  if (!isAdmin.value || !checkAuth() || avatarUpdating.value || !activePlayer.value) return
+  showAvatarActionSheet.value = true
+}
+
+const triggerAvatarUpload = () => {
+  showAvatarActionSheet.value = false
+  uploadInputRef.value?.click()
+}
+
+const triggerAvatarCamera = () => {
+  showAvatarActionSheet.value = false
+  cameraInputRef.value?.click()
+}
+
+const handleAvatarFileSelected = async (event: Event) => {
+  const input = event.target as HTMLInputElement
+  const file = input.files?.[0]
+  input.value = ''
+  if (!file || !activePlayer.value || !isAdmin.value || !checkAuth()) return
+
+  try {
+    const base64 = await compressAvatarToBase64(file)
+    const { player, error } = await updatePlayerAvatar(activePlayer.value._id, base64)
+    if (error) {
+      setAvatarFeedback(error, 'error')
+      return
+    }
+    if (player) {
+      activePlayer.value = player
+      setAvatarFeedback('Đã cập nhật ảnh đại diện!')
+    }
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : 'Không thể xử lý ảnh đại diện.'
+    setAvatarFeedback(msg, 'error')
+  }
+}
+
+const handleRemoveAvatar = async () => {
+  if (!activePlayer.value || !isAdmin.value || !checkAuth() || avatarUpdating.value) return
+  showAvatarActionSheet.value = false
+  if (!confirm(`Xóa ảnh đại diện của ${activePlayer.value.name}?`)) return
+  const { player, error } = await updatePlayerAvatar(activePlayer.value._id, null)
+  if (error) {
+    setAvatarFeedback(error, 'error')
+    return
+  }
+  if (player) {
+    activePlayer.value = player
+    setAvatarFeedback('Đã xóa ảnh đại diện!')
+  }
 }
 
 // --- FAB quick-action popover ---
@@ -612,13 +684,11 @@ const svgAreaPath = computed(() => {
                 <span v-else class="text-slate-400 font-bold">#{{ getPlayerRank(player._id) }}</span>
               </div>
 
-              <!-- Avatar with dynamic gradient -->
-              <div :class="[
-                'w-11 h-11 rounded-full bg-gradient-to-br flex items-center justify-center text-sm font-black text-slate-100 shadow-md shrink-0 uppercase',
-                getAvatarGradient(player.name),
-              ]">
-                {{ getInitials(player.name) }}
-              </div>
+              <!-- Avatar -->
+              <PlayerAvatar
+                :name="player.name"
+                :avatar-url="player.avatar_url"
+                class="w-11 h-11 rounded-full text-sm shadow-md" />
 
               <!-- Name & Matches -->
               <div class="min-w-0">
@@ -721,12 +791,10 @@ const svgAreaPath = computed(() => {
                   <span v-else class="text-slate-400 font-bold">#{{ idx + 1 }}</span>
                 </div>
 
-                <div :class="[
-                  'w-11 h-11 rounded-full bg-gradient-to-br flex items-center justify-center text-sm font-black text-slate-100 shadow-md shrink-0 uppercase',
-                  getAvatarGradient(item.player.name),
-                ]">
-                  {{ getInitials(item.player.name) }}
-                </div>
+                <PlayerAvatar
+                  :name="item.player.name"
+                  :avatar-url="item.player.avatar_url"
+                  class="w-11 h-11 rounded-full text-sm shadow-md" />
 
                 <div class="min-w-0">
                   <h4 class="text-base font-bold text-slate-100 truncate">{{ item.player.name }}</h4>
@@ -1120,10 +1188,11 @@ const svgAreaPath = computed(() => {
                           ? 'opacity-30 cursor-not-allowed bg-slate-950 border-slate-800 text-slate-500'
                           : 'bg-slate-950 border-slate-700/80 text-slate-200 hover:border-slate-500',
                     ]">
-                    <span :class="[
-                      'w-6 h-6 rounded-full bg-gradient-to-br shrink-0 flex items-center justify-center text-xs font-black text-white uppercase',
-                      getAvatarGradient(p.name),
-                    ]">{{ getInitials(p.name).slice(0, 1) }}</span>
+                    <PlayerAvatar
+                      :name="p.name"
+                      :avatar-url="p.avatar_url"
+                      single-char
+                      class="w-6 h-6 rounded-full text-xs text-white" />
                     <span class="truncate max-w-[110px]">{{ p.name.split(' ').pop() }}</span>
                     <span class="font-mono text-xs text-slate-400 shrink-0">{{
                       p.current_score.toFixed(1)
@@ -1182,10 +1251,11 @@ const svgAreaPath = computed(() => {
                           ? 'opacity-30 cursor-not-allowed bg-slate-950 border-slate-800 text-slate-500'
                           : 'bg-slate-950 border-slate-700/80 text-slate-200 hover:border-slate-500',
                     ]">
-                    <span :class="[
-                      'w-6 h-6 rounded-full bg-gradient-to-br shrink-0 flex items-center justify-center text-xs font-black text-white uppercase',
-                      getAvatarGradient(p.name),
-                    ]">{{ getInitials(p.name).slice(0, 1) }}</span>
+                    <PlayerAvatar
+                      :name="p.name"
+                      :avatar-url="p.avatar_url"
+                      single-char
+                      class="w-6 h-6 rounded-full text-xs text-white" />
                     <span class="truncate max-w-[110px]">{{ p.name.split(' ').pop() }}</span>
                     <span class="font-mono text-xs text-slate-400 shrink-0">{{
                       p.current_score.toFixed(1)
@@ -1401,12 +1471,32 @@ const svgAreaPath = computed(() => {
           <div class="flex-1 px-5 space-y-5 overflow-y-auto overscroll-y-contain touch-pan-y">
             <!-- Player Avatar Header -->
             <div class="flex items-center space-x-4">
-              <div :class="[
-                'w-16 h-16 rounded-2xl bg-gradient-to-br flex items-center justify-center text-xl font-black text-slate-100 shadow-lg uppercase shrink-0',
-                getAvatarGradient(activePlayer.name),
-              ]">
-                {{ getInitials(activePlayer.name) }}
-              </div>
+              <button v-if="isAdmin" type="button" @click="openAvatarActionSheet" :disabled="avatarUpdating"
+                class="relative group shrink-0 cursor-pointer active:scale-95 transition-transform focus:outline-none disabled:opacity-70 disabled:cursor-not-allowed"
+                title="Đổi ảnh đại diện" aria-label="Đổi ảnh đại diện">
+                <PlayerAvatar
+                  :name="activePlayer.name"
+                  :avatar-url="activePlayer.avatar_url"
+                  class="w-16 h-16 rounded-2xl text-xl shadow-lg ring-2 ring-lime-500/40 group-hover:ring-lime-400 transition-all" />
+                <span
+                  class="absolute -right-1.5 -bottom-1.5 w-7 h-7 rounded-full bg-lime-400 text-slate-950 border-2 border-slate-900 flex items-center justify-center shadow-md">
+                  <svg v-if="avatarUpdating" class="w-3.5 h-3.5 animate-spin" fill="none" viewBox="0 0 24 24">
+                    <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4" />
+                    <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" />
+                  </svg>
+                  <svg v-else class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round"
+                      d="M6.827 6.175A2.31 2.31 0 015.186 7.23c-.38.054-.757.112-1.134.175C2.999 7.58 2.25 8.507 2.25 9.574V18a2.25 2.25 0 002.25 2.25h15A2.25 2.25 0 0021.75 18V9.574c0-1.067-.75-1.994-1.802-2.169a47.865 47.865 0 00-1.134-.175 2.31 2.31 0 01-1.64-1.055l-.822-1.316a2.192 2.192 0 00-1.736-1.039 48.774 48.774 0 00-5.232 0 2.192 2.192 0 00-1.736 1.039l-.821 1.316z" />
+                    <path stroke-linecap="round" stroke-linejoin="round"
+                      d="M16.5 12.75a4.5 4.5 0 11-9 0 4.5 4.5 0 019 0z" />
+                  </svg>
+                </span>
+              </button>
+              <PlayerAvatar v-else
+                :name="activePlayer.name"
+                :avatar-url="activePlayer.avatar_url"
+                class="w-16 h-16 rounded-2xl text-xl shadow-lg" />
+
               <div class="min-w-0">
                 <h2 class="text-xl font-extrabold text-slate-100 truncate">{{ activePlayer.name }}</h2>
                 <div class="flex items-center flex-wrap gap-x-2 gap-y-0.5 mt-1">
@@ -1416,8 +1506,26 @@ const svgAreaPath = computed(() => {
                   <span class="inline-block text-xs text-slate-400 font-semibold">Gia nhập {{
                     formatDate(activePlayer.created_at) }}</span>
                 </div>
+                <p v-if="isAdmin" class="text-[11px] text-lime-400/90 font-semibold mt-1">
+                  Chạm vào ảnh để đổi avatar
+                </p>
               </div>
             </div>
+
+            <!-- Inline Avatar Upload Feedback -->
+            <div v-if="avatarFeedback"
+              class="p-3 rounded-xl border text-xs font-semibold"
+              :class="avatarFeedback.type === 'success'
+                ? 'bg-emerald-950/80 border-emerald-500/30 text-emerald-300'
+                : 'bg-red-950/80 border-red-500/30 text-red-300'">
+              {{ avatarFeedback.message }}
+            </div>
+
+            <!-- Hidden file inputs for Admin avatar upload / camera capture -->
+            <input ref="uploadInputRef" type="file" accept="image/*" class="hidden"
+              @change="handleAvatarFileSelected" />
+            <input ref="cameraInputRef" type="file" accept="image/*" capture="user" class="hidden"
+              @change="handleAvatarFileSelected" />
 
             <!-- Stats Panel Grid -->
             <div class="grid grid-cols-3 gap-2.5">
@@ -1563,6 +1671,47 @@ const svgAreaPath = computed(() => {
       <!-- Backdrop for Modal 2 (Player Profile Details Sheet) -->
       <div v-if="showDetailModal" @click="showDetailModal = false"
         class="absolute inset-0 bg-slate-950/80 backdrop-blur-sm z-30"></div>
+
+      <!-- MODAL 3: ADMIN AVATAR ACTION SHEET (Upload / Camera / Remove) -->
+      <div v-if="isAdmin && showAvatarActionSheet && activePlayer"
+        class="absolute inset-0 z-50 flex items-end justify-center p-3 bg-slate-950/80 backdrop-blur-sm pb-[calc(0.75rem+env(safe-area-inset-bottom))]"
+        @click.self="showAvatarActionSheet = false">
+        <div class="w-full max-w-sm bg-slate-900 border border-slate-700/80 rounded-3xl p-4 shadow-2xl space-y-2.5">
+          <div class="text-center pb-1">
+            <h3 class="text-sm font-extrabold text-slate-100">Ảnh đại diện {{ activePlayer.name }}</h3>
+            <p class="text-[11px] text-slate-400 mt-0.5">Ảnh tự động cắt vuông và nén nhỏ hơn 1MB</p>
+          </div>
+
+          <button type="button" @click="triggerAvatarCamera"
+            class="w-full py-3.5 px-4 rounded-2xl bg-slate-800 hover:bg-slate-700 active:scale-[0.98] text-slate-100 font-bold text-sm flex items-center justify-center gap-2.5 border border-slate-700/80 cursor-pointer transition-all">
+            <svg class="w-5 h-5 text-lime-400" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round"
+                d="M6.827 6.175A2.31 2.31 0 015.186 7.23c-.38.054-.757.112-1.134.175C2.999 7.58 2.25 8.507 2.25 9.574V18a2.25 2.25 0 002.25 2.25h15A2.25 2.25 0 0021.75 18V9.574c0-1.067-.75-1.994-1.802-2.169a47.865 47.865 0 00-1.134-.175 2.31 2.31 0 01-1.64-1.055l-.822-1.316a2.192 2.192 0 00-1.736-1.039 48.774 48.774 0 00-5.232 0 2.192 2.192 0 00-1.736 1.039l-.821 1.316z" />
+              <path stroke-linecap="round" stroke-linejoin="round" d="M16.5 12.75a4.5 4.5 0 11-9 0 4.5 4.5 0 019 0z" />
+            </svg>
+            <span>Chụp ảnh mới</span>
+          </button>
+
+          <button type="button" @click="triggerAvatarUpload"
+            class="w-full py-3.5 px-4 rounded-2xl bg-slate-800 hover:bg-slate-700 active:scale-[0.98] text-slate-100 font-bold text-sm flex items-center justify-center gap-2.5 border border-slate-700/80 cursor-pointer transition-all">
+            <svg class="w-5 h-5 text-emerald-400" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round"
+                d="M2.25 15.75l5.159-5.159a2.25 2.25 0 013.182 0l5.159 5.159m-1.5-1.5l1.409-1.409a2.25 2.25 0 013.182 0l2.909 2.909m-18 3.75h16.5a1.5 1.5 0 001.5-1.5V6a1.5 1.5 0 00-1.5-1.5H3.75A1.5 1.5 0 002.25 6v12a1.5 1.5 0 001.5 1.5zm10.5-11.25h.008v.008h-.008V8.25zm.375 0a.375.375 0 11-.75 0 .375.375 0 01.75 0z" />
+            </svg>
+            <span>Tải ảnh từ thư viện</span>
+          </button>
+
+          <button v-if="activePlayer.avatar_url" type="button" @click="handleRemoveAvatar"
+            class="w-full py-3 px-4 rounded-2xl bg-red-950/60 hover:bg-red-950 active:scale-[0.98] text-red-300 font-bold text-sm border border-red-500/30 cursor-pointer transition-all">
+            Xóa ảnh đại diện
+          </button>
+
+          <button type="button" @click="showAvatarActionSheet = false"
+            class="w-full py-3 px-4 rounded-2xl bg-slate-950 hover:bg-slate-800 text-slate-400 font-bold text-sm border border-slate-800 cursor-pointer transition-all">
+            Hủy
+          </button>
+        </div>
+      </div>
 
     </div>
   </div>

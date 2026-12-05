@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { getAvatarGradient, getInitials } from '@/services/format'
+import PlayerAvatar from '@/components/PlayerAvatar.vue'
 import { useLeaderboard } from '@/composables/useLeaderboard'
 
 const route = useRoute()
@@ -96,12 +96,11 @@ const goHome = () => {
             <div v-for="c in batchSuccessData.changes" :key="c.member_id"
               class="px-4 py-3 border-b border-slate-900/80 last:border-0 flex justify-between items-center gap-2">
               <div class="flex items-center space-x-2.5 min-w-0">
-                <div :class="[
-                  'w-8 h-8 rounded-full bg-gradient-to-br flex items-center justify-center text-xs font-black text-white uppercase shrink-0',
-                  getAvatarGradient(c.name),
-                ]">
-                  {{ getInitials(c.name).slice(0, 1) }}
-                </div>
+                <PlayerAvatar
+                  :name="c.name"
+                  :avatar-url="players.find((p) => p._id === c.member_id)?.avatar_url"
+                  single-char
+                  class="w-8 h-8 rounded-full text-xs text-white" />
                 <span class="text-sm font-bold text-slate-100 truncate">{{ c.name.split(' ').pop() }}</span>
               </div>
               <div class="font-mono text-sm flex items-center space-x-2 shrink-0">
@@ -194,13 +193,14 @@ const goHome = () => {
               <div class="flex items-center justify-between gap-2">
                 <!-- Player info -->
                 <div class="flex items-center space-x-2.5 min-w-0">
-                  <div :class="[
-                    'w-9 h-9 rounded-full bg-gradient-to-br flex items-center justify-center text-xs font-black text-white uppercase shrink-0 transition-all',
-                    getAvatarGradient(players.find((p) => p._id === entry.player_id)?.name || ''),
-                    entry.offline ? 'grayscale opacity-50' : '',
-                  ]">
-                    {{ getInitials(players.find((p) => p._id === entry.player_id)?.name || '').slice(0, 1) }}
-                  </div>
+                  <PlayerAvatar
+                    :name="players.find((p) => p._id === entry.player_id)?.name || ''"
+                    :avatar-url="players.find((p) => p._id === entry.player_id)?.avatar_url"
+                    single-char
+                    :class="[
+                      'w-9 h-9 rounded-full text-xs text-white transition-all',
+                      entry.offline ? 'grayscale opacity-50' : '',
+                    ]" />
                   <div class="min-w-0">
                     <p class="text-sm font-bold text-slate-100 truncate">
                       {{ players.find((p) => p._id === entry.player_id)?.name.split(' ').pop() }}

@@ -68,6 +68,7 @@ export function useLeaderboard() {
   const batchError = ref('')
   const batchSubmitLoading = ref(false)
   const resetLoading = ref(false)
+  const avatarUpdating = ref(false)
 
   // --- Data loading ---
   const playersLoading = ref(false)
@@ -642,6 +643,30 @@ export function useLeaderboard() {
 
   const getBatchEloPreview = previewBatchElo
 
+  /** Update a single player's base64 avatar (or clear it with `null`). */
+  const updatePlayerAvatar = async (
+    playerId: string,
+    avatarUrl: string | null,
+  ): Promise<{ player?: Player; error?: string }> => {
+    if (avatarUpdating.value) return {}
+    const existing = players.value.find((p) => p._id === playerId)
+    if (!existing) return { error: 'Không tìm thấy tuyển thủ.' }
+
+    avatarUpdating.value = true
+    try {
+      await store.players.updateAvatar(playerId, avatarUrl)
+      const updated: Player = { ...existing, avatar_url: avatarUrl }
+      const idx = players.value.findIndex((p) => p._id === playerId)
+      if (idx !== -1) players.value[idx] = updated
+      return { player: updated }
+    } catch (err) {
+      console.error('Cập nhật ảnh đại diện thất bại.', err)
+      return { error: 'Lưu ảnh đại diện thất bại. Hãy chắc chắn đã chạy migration thêm cột avatar_url.' }
+    } finally {
+      avatarUpdating.value = false
+    }
+  }
+
   /** Reset players & matches back to the seed data and persist (DEV only). */
   const resetToDefault = async () => {
     if (!import.meta.env.DEV || resetLoading.value) return
@@ -774,6 +799,7 @@ export function useLeaderboard() {
     batchError,
     batchSubmitLoading,
     resetLoading,
+    avatarUpdating,
     playersLoading,
     secondaryLoading,
     secondaryLoaded,
@@ -785,6 +811,7 @@ export function useLeaderboard() {
     openBatch,
     resetBatchResult,
     resetToDefault,
+    updatePlayerAvatar,
     toggleBatchOffline,
     submitBatchUpdate,
     submitMatch,

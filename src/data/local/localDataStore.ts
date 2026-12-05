@@ -57,6 +57,15 @@ const players: PlayerRepository = {
     write(LOCAL_STORAGE_PLAYERS_KEY, list)
   },
 
+  async updateAvatar(id, avatarUrl) {
+    const list = read<Player[]>(LOCAL_STORAGE_PLAYERS_KEY, [])
+    const idx = list.findIndex((p) => p._id === id)
+    if (idx !== -1 && list[idx]) {
+      list[idx] = { ...list[idx], avatar_url: avatarUrl }
+      write(LOCAL_STORAGE_PLAYERS_KEY, list)
+    }
+  },
+
   async remove(id) {
     const list = read<Player[]>(LOCAL_STORAGE_PLAYERS_KEY, [])
     write(

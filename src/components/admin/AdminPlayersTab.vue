@@ -2,7 +2,8 @@
 import { computed, ref } from 'vue'
 import type { Player } from '@/domain/types'
 import type { ActionResult } from '@/composables/useAdminManager'
-import { formatDate, getAvatarGradient, getInitials } from '@/services/format'
+import PlayerAvatar from '@/components/PlayerAvatar.vue'
+import { formatDate } from '@/services/format'
 
 type SortKey = 'name' | 'elo_desc' | 'elo_asc' | 'matches_desc'
 
@@ -225,13 +226,10 @@ const handleDelete = async (player: Player) => {
               class="hover:bg-slate-800/35 transition-colors">
               <td class="py-3 px-4">
                 <div class="flex items-center gap-3">
-                  <div
-                    :class="[
-                      'w-9 h-9 rounded-full bg-gradient-to-br flex items-center justify-center text-xs font-black text-white uppercase shrink-0',
-                      getAvatarGradient(player.name),
-                    ]">
-                    {{ getInitials(player.name) }}
-                  </div>
+                  <PlayerAvatar
+                    :name="player.name"
+                    :avatar-url="player.avatar_url"
+                    class="w-9 h-9 rounded-full text-xs text-white" />
                   <div class="min-w-0">
                     <p class="font-bold text-slate-100 truncate">{{ player.name }}</p>
                     <p class="text-xs font-mono text-slate-500">{{ player._id }}</p>
@@ -304,13 +302,10 @@ const handleDelete = async (player: Player) => {
         class="bg-slate-900/90 border border-slate-800 rounded-2xl p-4 space-y-3">
         <div class="flex items-center justify-between gap-3">
           <div class="flex items-center gap-3 min-w-0">
-            <div
-              :class="[
-                'w-10 h-10 rounded-full bg-gradient-to-br flex items-center justify-center text-xs font-black text-white uppercase shrink-0',
-                getAvatarGradient(player.name),
-              ]">
-              {{ getInitials(player.name) }}
-            </div>
+            <PlayerAvatar
+              :name="player.name"
+              :avatar-url="player.avatar_url"
+              class="w-10 h-10 rounded-full text-xs text-white" />
             <div class="min-w-0">
               <p class="font-bold text-slate-100 truncate">{{ player.name }}</p>
               <p class="text-xs text-slate-400">

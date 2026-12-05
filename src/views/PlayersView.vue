@@ -2,7 +2,7 @@
 import { ref, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import type { Player } from '@/domain/types'
-import { getAvatarGradient, getInitials } from '@/services/format'
+import PlayerAvatar from '@/components/PlayerAvatar.vue'
 import { usePlayersManager } from '@/composables/usePlayersManager'
 
 const router = useRouter()
@@ -233,12 +233,10 @@ const navigateToHome = (tab: 'leaderboard' | 'matches') => {
             <div class="flex items-center justify-between gap-3">
               <!-- Avatar & Details -->
               <div class="flex items-center space-x-3 min-w-0">
-                <div :class="[
-                  'w-12 h-12 rounded-full bg-gradient-to-br flex items-center justify-center text-sm font-black text-slate-100 shadow-md shrink-0 uppercase',
-                  getAvatarGradient(player.name),
-                ]">
-                  {{ getInitials(player.name) }}
-                </div>
+                <PlayerAvatar
+                  :name="player.name"
+                  :avatar-url="player.avatar_url"
+                  class="w-12 h-12 rounded-full text-sm shadow-md" />
 
                 <div class="min-w-0">
                   <h4 class="text-base font-bold text-slate-100 truncate">{{ player.name }}</h4>

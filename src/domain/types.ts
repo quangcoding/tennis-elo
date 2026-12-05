@@ -10,6 +10,7 @@ export interface Player {
   wins: number
   losses: number
   history: number[]
+  avatar_url?: string | null
 }
 
 export interface MatchRecord {

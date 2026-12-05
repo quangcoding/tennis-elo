@@ -57,7 +57,24 @@ begin
     on delete set null;
 end $$;
 
--- 5. RLS: mirror whatever policy already exists on "players"/"sessions" onto
+-- 5. Players: optional base64 avatar (strictly <= 1 MiB)
+alter table public.players add column if not exists avatar_url text;
+
+do $$
+begin
+  if not exists (
+    select 1
+    from pg_constraint
+    where conrelid = 'public.players'::regclass
+      and conname = 'players_avatar_url_max_size_check'
+  ) then
+    alter table public.players
+      add constraint players_avatar_url_max_size_check
+      check (avatar_url is null or octet_length(avatar_url) <= 1048576);
+  end if;
+end $$;
+
+-- 6. RLS: mirror whatever policy already exists on "players"/"sessions" onto
 --    "seasons" and "matches" (enable RLS + allow the anon role to
 --    select/insert/update/delete), e.g.:
 -- alter table seasons enable row level security;

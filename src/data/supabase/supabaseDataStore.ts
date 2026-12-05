@@ -53,6 +53,14 @@ const players: PlayerRepository = {
     if (error) throw error
   },
 
+  async updateAvatar(id, avatarUrl) {
+    const { error } = await supabase
+      .from('players')
+      .update({ avatar_url: avatarUrl })
+      .eq('_id', id)
+    if (error) throw error
+  },
+
   async remove(id) {
     const { error } = await supabase.from('players').delete().eq('_id', id)
     if (error) throw error

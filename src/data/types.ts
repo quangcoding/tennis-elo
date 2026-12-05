@@ -11,6 +11,7 @@ export interface PlayerRepository {
   saveAll(players: Player[]): Promise<void>
   create(player: Player): Promise<void>
   update(player: Player): Promise<void>
+  updateAvatar(id: string, avatarUrl: string | null): Promise<void>
   remove(id: string): Promise<void>
 }
 
