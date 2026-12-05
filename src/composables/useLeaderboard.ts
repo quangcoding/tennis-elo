@@ -72,6 +72,7 @@ export function useLeaderboard() {
   const batchSubmitLoading = ref(false)
   const resetLoading = ref(false)
   const avatarUpdating = ref(false)
+  const profileUpdating = ref(false)
 
   // --- Data loading ---
   const playersLoading = ref(false)
@@ -684,6 +685,48 @@ export function useLeaderboard() {
     }
   }
 
+  /** Admin action: update a player's name and bio fields (strengths, play_style). */
+  const updatePlayerProfile = async (
+    playerId: string,
+    input: { name: string; strengths?: string | null; play_style?: string | null },
+  ): Promise<{ player?: Player; error?: string }> => {
+    if (profileUpdating.value) return {}
+    const existing = players.value.find((p) => p._id === playerId)
+    if (!existing) return { error: 'Không tìm thấy tuyển thủ.' }
+
+    const trimmedName = input.name.trim()
+    if (!trimmedName) return { error: 'Vui lòng nhập tên tuyển thủ.' }
+
+    const duplicate = players.value.some(
+      (p) => p._id !== playerId && p.name.toLowerCase() === trimmedName.toLowerCase(),
+    )
+    if (duplicate) return { error: 'Tên tuyển thủ đã tồn tại trong danh sách.' }
+
+    const strengths = input.strengths?.trim() || null
+    const play_style = input.play_style?.trim() || null
+
+    profileUpdating.value = true
+    try {
+      await store.players.updateProfile(playerId, { name: trimmedName, strengths, play_style })
+      const updated: Player = {
+        ...existing,
+        name: trimmedName,
+        strengths,
+        play_style,
+      }
+      const idx = players.value.findIndex((p) => p._id === playerId)
+      if (idx !== -1) players.value[idx] = updated
+      return { player: updated }
+    } catch (err) {
+      console.error('Cập nhật hồ sơ tay vợt thất bại.', err)
+      return {
+        error: 'Lưu hồ sơ thất bại. Hãy chắc chắn đã chạy migration thêm cột tiểu sử (strengths, play_style).',
+      }
+    } finally {
+      profileUpdating.value = false
+    }
+  }
+
   /** Reset players & matches back to the seed data and persist (DEV only). */
   const resetToDefault = async () => {
     if (!import.meta.env.DEV || resetLoading.value) return
@@ -825,6 +868,7 @@ export function useLeaderboard() {
     batchSubmitLoading,
     resetLoading,
     avatarUpdating,
+    profileUpdating,
     playersLoading,
     secondaryLoading,
     secondaryLoaded,
@@ -837,6 +881,7 @@ export function useLeaderboard() {
     resetBatchResult,
     resetToDefault,
     updatePlayerAvatar,
+    updatePlayerProfile,
     toggleBatchOffline,
     submitBatchUpdate,
     submitMatch,

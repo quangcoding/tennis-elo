@@ -46,6 +46,7 @@ const {
   cancellingMatchId,
   resetLoading,
   avatarUpdating,
+  profileUpdating,
   playersLoading,
   secondaryLoading,
   secondaryLoaded,
@@ -54,6 +55,7 @@ const {
   openAddMatch,
   resetToDefault: resetStore,
   updatePlayerAvatar,
+  updatePlayerProfile,
   submitMatch: recordMatch,
   submitMatchDayUpdate,
   cancelMatch,
@@ -77,8 +79,15 @@ const showAllAchievements = ref(false)
 const showFabMenu = ref(false)
 const activePlayer = ref<Player | null>(null)
 
-// --- Admin avatar upload / camera state ---
+// --- Admin avatar upload / camera & profile edit state ---
 const showAvatarActionSheet = ref(false)
+const showEditProfileModal = ref(false)
+const editProfileError = ref('')
+const editProfileForm = ref({
+  name: '',
+  strengths: '',
+  play_style: '',
+})
 const avatarFeedback = ref<{ message: string; type: 'success' | 'error' } | null>(null)
 const uploadInputRef = ref<HTMLInputElement | null>(null)
 const cameraInputRef = ref<HTMLInputElement | null>(null)
@@ -210,6 +219,8 @@ const handleAdminLogout = () => {
   logoutAdmin()
   showFabMenu.value = false
   showAddMatchModal.value = false
+  showAvatarActionSheet.value = false
+  showEditProfileModal.value = false
   showToast('Đã đăng xuất khỏi quyền Admin.')
 }
 
@@ -289,9 +300,43 @@ const openPlayerDetails = (player: Player) => {
   hoveredChartPoint.value = null
   showAllAchievements.value = false
   showAvatarActionSheet.value = false
+  showEditProfileModal.value = false
+  editProfileError.value = ''
   avatarFeedback.value = null
   showDetailModal.value = true
   void ensureSecondaryLoaded()
+}
+
+const openEditProfileModal = () => {
+  if (!isAdmin.value || !checkAuth() || !activePlayer.value || profileUpdating.value) return
+  editProfileForm.value = {
+    name: activePlayer.value.name,
+    strengths: activePlayer.value.strengths ?? '',
+    play_style: activePlayer.value.play_style ?? '',
+  }
+  editProfileError.value = ''
+  showEditProfileModal.value = true
+}
+
+const closeEditProfileModal = () => {
+  if (profileUpdating.value) return
+  showEditProfileModal.value = false
+  editProfileError.value = ''
+}
+
+const handleSaveProfile = async () => {
+  if (!activePlayer.value || !isAdmin.value || !checkAuth() || profileUpdating.value) return
+  editProfileError.value = ''
+  const { player, error } = await updatePlayerProfile(activePlayer.value._id, editProfileForm.value)
+  if (error) {
+    editProfileError.value = error
+    return
+  }
+  if (player) {
+    activePlayer.value = player
+    showEditProfileModal.value = false
+    setAvatarFeedback('Đã cập nhật hồ sơ tay vợt!')
+  }
 }
 
 const openAvatarActionSheet = () => {
@@ -385,16 +430,38 @@ const handleCancelMatch = async (matchId: string) => {
 const playerMatchHistory = computed(() => {
   if (!activePlayer.value) return []
   const id = activePlayer.value._id
-  return matches.value.filter((m) => {
-    if (m.winner_ids) return m.winner_ids.includes(id) || m.loser_ids.includes(id)
-    return m.winner_id === id || m.loser_id === id
-  })
+  return matches.value
+    .filter((m) => {
+      if (m.winner_ids) return m.winner_ids.includes(id) || m.loser_ids.includes(id)
+      return m.winner_id === id || m.loser_id === id
+    })
+    .sort((a, b) => new Date(b.played_at).getTime() - new Date(a.played_at).getTime())
 })
 
 const getMatchWinnerNames = (m: MatchRecord) => m.winner_names?.join(' & ') ?? m.winner_name ?? ''
 const getMatchLoserNames = (m: MatchRecord) => m.loser_names?.join(' & ') ?? m.loser_name ?? ''
 const isPlayerWinner = (m: MatchRecord, playerId: string) =>
   m.winner_ids ? m.winner_ids.includes(playerId) : m.winner_id === playerId
+
+const getPlayerTeammateNames = (m: MatchRecord, playerId: string): string => {
+  const won = isPlayerWinner(m, playerId)
+  const teamIds = won ? m.winner_ids : m.loser_ids
+  const teamNames = won ? m.winner_names : m.loser_names
+  if (!teamIds || teamIds.length <= 1) return ''
+
+  const partners: string[] = []
+  teamIds.forEach((id, idx) => {
+    if (id === playerId) return
+    const name =
+      teamNames?.[idx]?.trim() ||
+      (isGuestId(id) ? GUEST_NAME : (players.value.find((p) => p._id === id)?.name ?? ''))
+    if (name) partners.push(name)
+  })
+  return partners.join(' & ')
+}
+
+const getPlayerOpponentNames = (m: MatchRecord, playerId: string): string =>
+  isPlayerWinner(m, playerId) ? getMatchLoserNames(m) : getMatchWinnerNames(m)
 
 type TournamentAwardKind = 'first' | 'second' | 'third' | 'mvp'
 interface PlayerTournamentAchievement {
@@ -1596,8 +1663,18 @@ const svgAreaPath = computed(() => {
                 :avatar-url="activePlayer.avatar_url"
                 class="w-16 h-16 rounded-2xl text-xl shadow-lg" />
 
-              <div class="min-w-0">
-                <h2 class="text-xl font-extrabold text-slate-100 truncate">{{ activePlayer.name }}</h2>
+              <div class="min-w-0 flex-1">
+                <div class="flex items-center gap-2 min-w-0">
+                  <h2 class="text-xl font-extrabold text-slate-100 truncate">{{ activePlayer.name }}</h2>
+                  <button v-if="isAdmin" type="button" @click="openEditProfileModal" :disabled="profileUpdating"
+                    class="w-7 h-7 rounded-lg bg-slate-800 hover:bg-slate-700 active:scale-95 text-lime-400 border border-slate-700/80 flex items-center justify-center shrink-0 cursor-pointer transition-all disabled:opacity-50"
+                    title="Sửa tên và tiểu sử" aria-label="Sửa tên và tiểu sử">
+                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                      <path stroke-linecap="round" stroke-linejoin="round"
+                        d="M16.862 4.487l1.687-1.688a1.875 1.875 0 112.652 2.652L6.83 20.013a4.5 4.5 0 01-1.897 1.13l-2.685.8.8-2.685a4.5 4.5 0 011.13-1.897L16.863 4.487zm0 0L19.5 7.125" />
+                    </svg>
+                  </button>
+                </div>
                 <div class="flex items-center flex-wrap gap-x-2 gap-y-0.5 mt-1">
                   <span class="inline-block text-xs text-slate-300 font-bold">Hạng #{{
                     getPlayerRank(activePlayer._id) }}</span>
@@ -1606,7 +1683,7 @@ const svgAreaPath = computed(() => {
                     formatDate(activePlayer.created_at) }}</span>
                 </div>
                 <p v-if="isAdmin" class="text-[11px] text-lime-400/90 font-semibold mt-1">
-                  Chạm vào ảnh để đổi avatar
+                  Chạm ảnh để đổi avatar · Chạm ✎ để sửa tên &amp; tiểu sử
                 </p>
               </div>
             </div>
@@ -1653,6 +1730,37 @@ const svgAreaPath = computed(() => {
                 </p>
                 <span class="text-xs text-slate-400">HS {{ activePlayer.wins - activePlayer.losses }}</span>
               </div>
+            </div>
+
+            <!-- Player Bio (Strengths & Play Style) -->
+            <div v-if="activePlayer.strengths || activePlayer.play_style || isAdmin"
+              class="bg-slate-950 rounded-xl border border-slate-800 overflow-hidden">
+              <div class="px-3.5 py-2.5 flex items-center justify-between gap-2 border-b border-slate-800/80">
+                <h3 class="text-xs uppercase font-bold text-slate-400 tracking-wider flex items-center gap-1.5">
+                  <span>📋</span>
+                  <span>Tiểu sử</span>
+                </h3>
+                <button v-if="isAdmin" type="button" @click="openEditProfileModal"
+                  class="px-2 py-0.5 rounded-md bg-slate-800 hover:bg-slate-700 text-[11px] font-bold text-lime-400 border border-slate-700/80 cursor-pointer transition-colors">
+                  {{ activePlayer.strengths || activePlayer.play_style ? 'Sửa' : '+ Thêm' }}
+                </button>
+              </div>
+
+              <div v-if="activePlayer.strengths || activePlayer.play_style" class="p-3.5 space-y-2.5 text-xs">
+                <div v-if="activePlayer.strengths" class="space-y-0.5">
+                  <p class="text-[11px] font-bold uppercase tracking-wider text-lime-400/90">⚡ Điểm mạnh</p>
+                  <p class="text-slate-200 leading-relaxed whitespace-pre-line">{{ activePlayer.strengths }}</p>
+                </div>
+                <div v-if="activePlayer.play_style"
+                  :class="activePlayer.strengths ? 'pt-2 border-t border-slate-800/70 space-y-0.5' : 'space-y-0.5'">
+                  <p class="text-[11px] font-bold uppercase tracking-wider text-cyan-400/90">🎾 Lối chơi</p>
+                  <p class="text-slate-200 leading-relaxed whitespace-pre-line">{{ activePlayer.play_style }}</p>
+                </div>
+              </div>
+              <button v-else-if="isAdmin" type="button" @click="openEditProfileModal"
+                class="w-full py-3 px-3.5 text-center text-xs font-semibold text-slate-400 hover:text-lime-400 hover:bg-slate-900/60 transition-colors cursor-pointer">
+                Chưa có tiểu sử · Chạm để thêm điểm mạnh &amp; lối chơi
+              </button>
             </div>
 
             <!-- Tournament Achievements (compact card, only rendered if the player has awards) -->
@@ -1791,11 +1899,14 @@ const svgAreaPath = computed(() => {
               </div>
             </div>
 
-            <!-- Player Match Records List (Last 5 matches) -->
+            <!-- Player Match Records List (Last 5 matches with teammate & opponents) -->
             <div class="space-y-2.5">
-              <h3 class="text-xs uppercase font-bold text-slate-400 tracking-wider">
-                Lịch sử đấu gần đây
-              </h3>
+              <div class="flex items-center justify-between gap-2">
+                <h3 class="text-xs uppercase font-bold text-slate-400 tracking-wider">
+                  Lịch sử đấu gần đây
+                </h3>
+                <span class="text-[11px] text-slate-500 font-semibold">5 trận gần nhất</span>
+              </div>
 
               <div v-if="secondaryLoading && !secondaryLoaded" class="text-center py-6 text-sm text-slate-400">
                 Đang tải lịch sử trận đấu...
@@ -1806,42 +1917,54 @@ const svgAreaPath = computed(() => {
               </div>
 
               <div v-for="m in playerMatchHistory.slice(0, 5)" :key="m.id"
-                class="bg-slate-950 rounded-xl p-3 border border-slate-800 flex justify-between items-center gap-2 text-sm">
-                <!-- Match result details -->
-                <div class="flex items-center space-x-2.5 min-w-0">
-                  <span :class="[
-                    'w-14 text-center py-1 rounded-lg text-xs font-extrabold uppercase shrink-0',
-                    isPlayerWinner(m, activePlayer._id)
-                      ? 'bg-emerald-500/15 text-emerald-400 border border-emerald-500/30'
-                      : 'bg-red-500/15 text-red-400 border border-red-500/30',
-                  ]">
-                    {{ isPlayerWinner(m, activePlayer._id) ? 'Thắng' : 'Thua' }}
-                  </span>
-
-                  <span class="text-slate-200 font-medium text-sm truncate">
-                    {{
+                class="bg-slate-950 rounded-xl p-3 border border-slate-800 space-y-2">
+                <!-- Row 1: Result badge + Date | Score + Elo delta -->
+                <div class="flex items-center justify-between gap-2">
+                  <div class="flex items-center gap-2 min-w-0">
+                    <span :class="[
+                      'px-2 py-0.5 rounded-md text-[11px] font-extrabold uppercase shrink-0 border',
                       isPlayerWinner(m, activePlayer._id)
-                        ? `vs ${getMatchLoserNames(m)}`
-                        : `vs ${getMatchWinnerNames(m)}`
-                    }}
-                  </span>
+                        ? 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30'
+                        : 'bg-red-500/15 text-red-400 border-red-500/30',
+                    ]">
+                      {{ isPlayerWinner(m, activePlayer._id) ? 'Thắng' : 'Thua' }}
+                    </span>
+                    <span class="font-mono text-[11px] text-slate-400 shrink-0">
+                      {{ formatDate(m.played_at) }}
+                    </span>
+                  </div>
+
+                  <div class="flex items-center gap-2 shrink-0">
+                    <span class="font-mono text-xs font-bold text-slate-200 bg-slate-900 px-2 py-0.5 rounded-md">
+                      {{ m.score }}
+                    </span>
+                    <span :class="[
+                      'font-mono text-xs font-bold',
+                      isPlayerWinner(m, activePlayer._id) ? 'text-emerald-400' : 'text-red-400',
+                    ]">
+                      {{
+                        isPlayerWinner(m, activePlayer._id)
+                          ? `+${m.elo_change.toFixed(2)}`
+                          : `-${m.elo_change.toFixed(2)}`
+                      }}
+                    </span>
+                  </div>
                 </div>
 
-                <div class="flex items-center space-x-2.5 shrink-0">
-                  <span class="font-mono text-xs font-bold text-slate-200 bg-slate-900 px-2.5 py-1 rounded-lg">
-                    {{ m.score }}
-                  </span>
-
-                  <span :class="[
-                    'font-mono text-xs font-bold',
-                    isPlayerWinner(m, activePlayer._id) ? 'text-emerald-400' : 'text-red-400',
-                  ]">
-                    {{
-                      isPlayerWinner(m, activePlayer._id)
-                        ? `+${m.elo_change.toFixed(2)}`
-                        : `-${m.elo_change.toFixed(2)}`
-                    }}
-                  </span>
+                <!-- Row 2: Teammate (if doubles) & Opponents -->
+                <div class="space-y-1 text-xs">
+                  <p v-if="getPlayerTeammateNames(m, activePlayer._id)" class="flex items-baseline gap-1.5 min-w-0">
+                    <span class="text-slate-400 shrink-0">Đồng đội:</span>
+                    <span class="text-cyan-300 font-semibold truncate">
+                      {{ getPlayerTeammateNames(m, activePlayer._id) }}
+                    </span>
+                  </p>
+                  <p class="flex items-baseline gap-1.5 min-w-0">
+                    <span class="text-slate-400 shrink-0">Đối phương:</span>
+                    <span class="text-slate-100 font-semibold truncate">
+                      {{ getPlayerOpponentNames(m, activePlayer._id) }}
+                    </span>
+                  </p>
                 </div>
               </div>
             </div>
@@ -1891,6 +2014,70 @@ const svgAreaPath = computed(() => {
             class="w-full py-3 px-4 rounded-2xl bg-slate-950 hover:bg-slate-800 text-slate-400 font-bold text-sm border border-slate-800 cursor-pointer transition-all">
             Hủy
           </button>
+        </div>
+      </div>
+
+      <!-- MODAL 4: ADMIN EDIT PLAYER NAME & BIO -->
+      <div v-if="isAdmin && showEditProfileModal && activePlayer"
+        class="absolute inset-0 z-50 flex items-end sm:items-center justify-center p-3 bg-slate-950/80 backdrop-blur-sm pb-[calc(0.75rem+env(safe-area-inset-bottom))]"
+        @click.self="closeEditProfileModal">
+        <div class="w-full max-w-sm max-h-[88%] overflow-y-auto bg-slate-900 border border-slate-700/80 rounded-3xl p-4 shadow-2xl space-y-3.5">
+          <div class="flex items-center justify-between gap-2">
+            <h3 class="text-sm font-extrabold text-slate-100">Chỉnh sửa hồ sơ tay vợt</h3>
+            <button type="button" @click="closeEditProfileModal" :disabled="profileUpdating"
+              class="w-8 h-8 rounded-full bg-slate-800 text-slate-300 hover:text-slate-100 flex items-center justify-center cursor-pointer disabled:opacity-50"
+              aria-label="Đóng">
+              ✕
+            </button>
+          </div>
+
+          <form class="space-y-3" @submit.prevent="handleSaveProfile">
+            <div v-if="editProfileError"
+              class="p-2.5 rounded-xl bg-red-950/80 border border-red-500/30 text-red-300 text-xs font-semibold">
+              {{ editProfileError }}
+            </div>
+
+            <div class="space-y-1">
+              <label class="block text-[11px] uppercase font-bold text-slate-400 tracking-wider">
+                Tên tay vợt
+              </label>
+              <input v-model="editProfileForm.name" type="text" placeholder="Nhập tên tay vợt..."
+                class="w-full bg-slate-950 text-sm text-slate-100 px-3 py-2.5 rounded-xl border border-slate-700/80 placeholder-slate-500 focus:outline-none focus:border-lime-500/70" />
+            </div>
+
+            <div class="space-y-1">
+              <label class="block text-[11px] uppercase font-bold text-lime-400/90 tracking-wider">
+                ⚡ Điểm mạnh
+              </label>
+              <textarea v-model="editProfileForm.strengths" rows="2"
+                placeholder="Ví dụ: Giao bóng mạnh, forehand uy lực, bắt lưới nhanh..."
+                class="w-full bg-slate-950 text-sm text-slate-100 px-3 py-2 rounded-xl border border-slate-700/80 placeholder-slate-500 focus:outline-none focus:border-lime-500/70 resize-none" />
+            </div>
+
+            <div class="space-y-1">
+              <label class="block text-[11px] uppercase font-bold text-cyan-400/90 tracking-wider">
+                🎾 Lối chơi
+              </label>
+              <textarea v-model="editProfileForm.play_style" rows="2"
+                placeholder="Ví dụ: Tấn công cuối sân, điều bóng bền bỉ, lên lưới chủ động..."
+                class="w-full bg-slate-950 text-sm text-slate-100 px-3 py-2 rounded-xl border border-slate-700/80 placeholder-slate-500 focus:outline-none focus:border-lime-500/70 resize-none" />
+            </div>
+
+            <div class="flex items-center justify-end gap-2 pt-1">
+              <button type="button" @click="closeEditProfileModal" :disabled="profileUpdating"
+                class="px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold text-xs cursor-pointer disabled:opacity-50">
+                Hủy
+              </button>
+              <button type="submit" :disabled="profileUpdating"
+                class="px-4 py-2.5 rounded-xl bg-gradient-to-r from-lime-400 to-emerald-500 text-slate-950 font-extrabold text-xs flex items-center gap-1.5 cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed">
+                <svg v-if="profileUpdating" class="w-3.5 h-3.5 animate-spin" fill="none" viewBox="0 0 24 24">
+                  <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4" />
+                  <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" />
+                </svg>
+                <span>{{ profileUpdating ? 'Đang lưu...' : 'Lưu thay đổi' }}</span>
+              </button>
+            </div>
+          </form>
         </div>
       </div>
 

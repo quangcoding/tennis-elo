@@ -68,6 +68,20 @@ const players: PlayerRepository = {
     }
   },
 
+  async updateProfile(id, profile) {
+    const list = read<Player[]>(LOCAL_STORAGE_PLAYERS_KEY, [])
+    const idx = list.findIndex((p) => p._id === id)
+    if (idx !== -1 && list[idx]) {
+      list[idx] = {
+        ...list[idx],
+        name: profile.name,
+        strengths: profile.strengths,
+        play_style: profile.play_style,
+      }
+      write(LOCAL_STORAGE_PLAYERS_KEY, list)
+    }
+  },
+
   async remove(id) {
     const list = read<Player[]>(LOCAL_STORAGE_PLAYERS_KEY, [])
     write(

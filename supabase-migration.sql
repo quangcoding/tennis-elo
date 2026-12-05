@@ -57,8 +57,10 @@ begin
     on delete set null;
 end $$;
 
--- 5. Players: optional base64 avatar (strictly <= 1 MiB)
+-- 5. Players: optional base64 avatar (strictly <= 1 MiB) and bio fields (strengths, play_style)
 alter table public.players add column if not exists avatar_url text;
+alter table public.players add column if not exists strengths text;
+alter table public.players add column if not exists play_style text;
 
 do $$
 begin

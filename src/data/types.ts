@@ -12,6 +12,10 @@ export interface PlayerRepository {
   create(player: Player): Promise<void>
   update(player: Player): Promise<void>
   updateAvatar(id: string, avatarUrl: string | null): Promise<void>
+  updateProfile(
+    id: string,
+    profile: { name: string; strengths: string | null; play_style: string | null },
+  ): Promise<void>
   remove(id: string): Promise<void>
 }
 

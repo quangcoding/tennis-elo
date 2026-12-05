@@ -11,6 +11,8 @@ export interface Player {
   losses: number
   history: number[]
   avatar_url?: string | null
+  strengths?: string | null
+  play_style?: string | null
 }
 
 export interface MatchRecord {
