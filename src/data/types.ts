@@ -1,5 +1,5 @@
 import type { InjectionKey } from 'vue'
-import type { BatchSession, MatchRecord, Player, Season } from '@/domain/types'
+import type { BatchSession, MatchRecord, Player, Season, Tournament } from '@/domain/types'
 
 /**
  * Persistence contract for players. Swap the implementation (Supabase, REST,
@@ -38,12 +38,20 @@ export interface SeasonRepository {
   remove(id: string): Promise<void>
 }
 
+export interface TournamentRepository {
+  getAll(): Promise<Tournament[]>
+  create(tournament: Tournament): Promise<void>
+  update(tournament: Tournament): Promise<void>
+  remove(id: string): Promise<void>
+}
+
 /** Aggregate root injected into the app. */
 export interface DataStore {
   players: PlayerRepository
   sessions: SessionRepository
   matches: MatchRepository
   seasons: SeasonRepository
+  tournaments: TournamentRepository
 }
 
 /** DI token used with Vue's provide/inject. */

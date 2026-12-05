@@ -8,6 +8,7 @@ import type {
   Player,
   PlayerEloChange,
   Season,
+  Tournament,
 } from '@/domain/types'
 import {
   computeBatchSession,
@@ -44,6 +45,7 @@ export function useLeaderboard() {
   const matches = ref<MatchRecord[]>([])
   const seasons = ref<Season[]>([])
   const sessions = ref<BatchSession[]>([])
+  const tournaments = ref<Tournament[]>([])
   const currentTab = ref<LeaderboardTab>('leaderboard')
 
   // Filters & sorting
@@ -117,12 +119,21 @@ export function useLeaderboard() {
     }
   }
 
+  const loadTournaments = async () => {
+    try {
+      tournaments.value = await store.tournaments.getAll()
+    } catch (err) {
+      console.error('Không tải được danh sách giải đấu.', err)
+      tournaments.value = []
+    }
+  }
+
   /** Fast first paint for the Leaderboard tab: fetches players only. */
   const initLeaderboard = async () => {
     await loadPlayers()
   }
 
-  /** Lazy-loads matches, seasons, and sessions on demand (deduplicated). */
+  /** Lazy-loads matches, seasons, sessions, and tournaments on demand (deduplicated). */
   const ensureSecondaryLoaded = async (force = false) => {
     if (secondaryLoaded.value && !force) return
     if (secondaryInFlight && !force) {
@@ -130,7 +141,12 @@ export function useLeaderboard() {
       return
     }
     secondaryLoading.value = true
-    secondaryInFlight = Promise.all([loadMatches(), loadSeasons(), loadSessions()])
+    secondaryInFlight = Promise.all([
+      loadMatches(),
+      loadSeasons(),
+      loadSessions(),
+      loadTournaments(),
+    ])
       .then(() => {
         secondaryLoaded.value = true
       })
@@ -788,6 +804,7 @@ export function useLeaderboard() {
     matches,
     seasons,
     sessions,
+    tournaments,
     currentTab,
     searchQuery,
     filterGroup,

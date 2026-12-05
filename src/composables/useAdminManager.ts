@@ -7,6 +7,8 @@ import type {
   MatchRecord,
   Player,
   Season,
+  Tournament,
+  TournamentType,
 } from '@/domain/types'
 import {
   computeBatchSession,
@@ -36,6 +38,7 @@ export function useAdminManager() {
   const seasons = ref<Season[]>([])
   const sessions = ref<BatchSession[]>([])
   const matches = ref<MatchRecord[]>([])
+  const tournaments = ref<Tournament[]>([])
 
   const isLoading = ref(false)
   const isSaving = ref(false)
@@ -161,16 +164,21 @@ export function useAdminManager() {
     if (isLoading.value) return {}
     isLoading.value = true
     try {
-      const [playerList, seasonList, sessionList, matchList] = await Promise.all([
+      const [playerList, seasonList, sessionList, matchList, tournamentList] = await Promise.all([
         store.players.getAll(),
         store.seasons.getAll(),
         store.sessions.getAll(),
         store.matches.getAll(),
+        store.tournaments.getAll().catch((err) => {
+          console.warn('Không tải được bảng tournaments (có thể chưa chạy migration).', err)
+          return [] as Tournament[]
+        }),
       ])
       players.value = playerList
       seasons.value = seasonList
       sessions.value = sessionList
       matches.value = matchList
+      tournaments.value = tournamentList
       return {}
     } catch (err) {
       console.error('Không tải được dữ liệu quản trị.', err)
@@ -896,11 +904,174 @@ export function useAdminManager() {
     }
   }
 
+  // --- Tournaments CRUD ---
+  const validateTournamentInput = (input: {
+    name: string
+    held_date: string
+    location: string
+    type: TournamentType
+    first_place_ids: string[]
+    second_place_ids: string[]
+    third_place_ids: string[]
+    mvp_id: string | null
+  }): string | null => {
+    if (!input.name.trim()) return 'Vui lòng nhập tên giải đấu.'
+    if (!input.held_date) return 'Vui lòng chọn thời gian tổ chức.'
+    if (!input.location.trim()) return 'Vui lòng nhập địa điểm tổ chức.'
+
+    const requiredCount = input.type === 'singles' ? 1 : 2
+    const label = input.type === 'singles' ? '1 người (giải đơn)' : '2 người (giải đôi)'
+
+    if (input.first_place_ids.length !== requiredCount)
+      return `Giải nhất cần chọn đúng ${label}.`
+    if (input.second_place_ids.length !== requiredCount)
+      return `Giải nhì cần chọn đúng ${label}.`
+    if (input.third_place_ids.length !== requiredCount)
+      return `Giải ba cần chọn đúng ${label}.`
+    if (!input.mvp_id) return 'Vui lòng chọn 1 tuyển thủ cho Tournament MVP.'
+
+    const playerIds = new Set(players.value.map((p) => p._id))
+    const allPodium = [
+      ...input.first_place_ids,
+      ...input.second_place_ids,
+      ...input.third_place_ids,
+    ]
+    if (!allPodium.every((id) => playerIds.has(id)) || !playerIds.has(input.mvp_id)) {
+      return 'Tất cả tuyển thủ đạt giải và MVP phải có trong bảng players.'
+    }
+    if (new Set(allPodium).size !== allPodium.length) {
+      return 'Cùng 1 tuyển thủ không thể xuất hiện ở nhiều hạng mục Giải nhất / nhì / ba.'
+    }
+
+    return null
+  }
+
+  const resolvePlayerName = (id: string) =>
+    players.value.find((p) => p._id === id)?.name ?? ''
+
+  const createTournament = async (input: {
+    name: string
+    held_date: string
+    location: string
+    type: TournamentType
+    first_place_ids: string[]
+    second_place_ids: string[]
+    third_place_ids: string[]
+    mvp_id: string | null
+  }): Promise<ActionResult<Tournament>> => {
+    if (isBusy()) return {}
+    isSaving.value = true
+    try {
+      const validationError = validateTournamentInput(input)
+      if (validationError) return { error: validationError }
+
+      const tournament: Tournament = {
+        _id: 'tour_' + Date.now(),
+        name: input.name.trim(),
+        held_date: input.held_date,
+        location: input.location.trim(),
+        type: input.type,
+        first_place_ids: [...input.first_place_ids],
+        first_place_names: input.first_place_ids.map(resolvePlayerName),
+        second_place_ids: [...input.second_place_ids],
+        second_place_names: input.second_place_ids.map(resolvePlayerName),
+        third_place_ids: [...input.third_place_ids],
+        third_place_names: input.third_place_ids.map(resolvePlayerName),
+        mvp_id: input.mvp_id,
+        mvp_name: input.mvp_id ? resolvePlayerName(input.mvp_id) : null,
+        created_at: new Date().toISOString(),
+      }
+
+      try {
+        await store.tournaments.create(tournament)
+        tournaments.value = [tournament, ...tournaments.value].sort((a, b) =>
+          b.held_date.localeCompare(a.held_date),
+        )
+        return { data: tournament }
+      } catch (err) {
+        console.error('Admin: lưu giải đấu thất bại.', err)
+        await loadAll()
+        return { error: 'Lưu giải đấu thất bại. Hãy chắc chắn đã chạy migration tạo bảng tournaments.' }
+      }
+    } finally {
+      isSaving.value = false
+    }
+  }
+
+  const updateTournament = async (input: {
+    _id: string
+    name: string
+    held_date: string
+    location: string
+    type: TournamentType
+    first_place_ids: string[]
+    second_place_ids: string[]
+    third_place_ids: string[]
+    mvp_id: string | null
+  }): Promise<ActionResult<Tournament>> => {
+    if (isBusy()) return {}
+    isSaving.value = true
+    try {
+      const existing = tournaments.value.find((t) => t._id === input._id)
+      if (!existing) return { error: 'Không tìm thấy giải đấu cần sửa.' }
+
+      const validationError = validateTournamentInput(input)
+      if (validationError) return { error: validationError }
+
+      const updated: Tournament = {
+        ...existing,
+        name: input.name.trim(),
+        held_date: input.held_date,
+        location: input.location.trim(),
+        type: input.type,
+        first_place_ids: [...input.first_place_ids],
+        first_place_names: input.first_place_ids.map(resolvePlayerName),
+        second_place_ids: [...input.second_place_ids],
+        second_place_names: input.second_place_ids.map(resolvePlayerName),
+        third_place_ids: [...input.third_place_ids],
+        third_place_names: input.third_place_ids.map(resolvePlayerName),
+        mvp_id: input.mvp_id,
+        mvp_name: input.mvp_id ? resolvePlayerName(input.mvp_id) : null,
+      }
+
+      try {
+        await store.tournaments.update(updated)
+        tournaments.value = tournaments.value
+          .map((t) => (t._id === updated._id ? updated : t))
+          .sort((a, b) => b.held_date.localeCompare(a.held_date))
+        return { data: updated }
+      } catch (err) {
+        console.error('Admin: cập nhật giải đấu thất bại.', err)
+        await loadAll()
+        return { error: 'Cập nhật giải đấu thất bại, vui lòng thử lại.' }
+      }
+    } finally {
+      isSaving.value = false
+    }
+  }
+
+  const deleteTournament = async (id: string): Promise<ActionResult> => {
+    if (isBusy()) return {}
+    deletingId.value = id
+    try {
+      await store.tournaments.remove(id)
+      tournaments.value = tournaments.value.filter((t) => t._id !== id)
+      return { deleted: true }
+    } catch (err) {
+      console.error('Admin: xóa giải đấu thất bại.', err)
+      await loadAll()
+      return { error: 'Xóa giải đấu thất bại, vui lòng thử lại.' }
+    } finally {
+      deletingId.value = null
+    }
+  }
+
   return {
     players,
     seasons,
     sessions,
     matches,
+    tournaments,
     isLoading,
     isSaving,
     deletingId,
@@ -918,6 +1089,9 @@ export function useAdminManager() {
     createMatch,
     updateMatch,
     deleteMatch,
+    createTournament,
+    updateTournament,
+    deleteTournament,
     recalculateAllElo,
     getQuarter,
     localDateToIso,

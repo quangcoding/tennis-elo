@@ -33,6 +33,7 @@ const {
   players,
   matches,
   seasons,
+  tournaments,
   currentTab,
   searchQuery,
   sortBy,
@@ -72,6 +73,7 @@ const {
 // --- View-local modal state ---
 const showAddMatchModal = ref(false)
 const showDetailModal = ref(false)
+const showAllAchievements = ref(false)
 const showFabMenu = ref(false)
 const activePlayer = ref<Player | null>(null)
 
@@ -285,6 +287,7 @@ const resetToDefault = async () => {
 const openPlayerDetails = (player: Player) => {
   activePlayer.value = player
   hoveredChartPoint.value = null
+  showAllAchievements.value = false
   showAvatarActionSheet.value = false
   avatarFeedback.value = null
   showDetailModal.value = true
@@ -392,6 +395,99 @@ const getMatchWinnerNames = (m: MatchRecord) => m.winner_names?.join(' & ') ?? m
 const getMatchLoserNames = (m: MatchRecord) => m.loser_names?.join(' & ') ?? m.loser_name ?? ''
 const isPlayerWinner = (m: MatchRecord, playerId: string) =>
   m.winner_ids ? m.winner_ids.includes(playerId) : m.winner_id === playerId
+
+type TournamentAwardKind = 'first' | 'second' | 'third' | 'mvp'
+interface PlayerTournamentAchievement {
+  tournamentId: string
+  name: string
+  heldDate: string
+  location: string
+  type: 'singles' | 'doubles'
+  awards: TournamentAwardKind[]
+  partnerName: string | null
+}
+
+const getPartnerName = (ids: string[], names: string[], playerId: string): string | null => {
+  const partnerIdx = ids.findIndex((id) => id !== playerId)
+  if (partnerIdx === -1) return null
+  const nameFromRecord = names[partnerIdx]?.trim()
+  if (nameFromRecord) return nameFromRecord
+  const partnerId = ids[partnerIdx]
+  return players.value.find((p) => p._id === partnerId)?.name ?? null
+}
+
+const playerAchievements = computed<PlayerTournamentAchievement[]>(() => {
+  if (!activePlayer.value) return []
+  const playerId = activePlayer.value._id
+  const result: PlayerTournamentAchievement[] = []
+
+  const sorted = [...tournaments.value].sort((a, b) => b.held_date.localeCompare(a.held_date))
+  for (const t of sorted) {
+    const awards: TournamentAwardKind[] = []
+    let partnerName: string | null = null
+
+    if (t.first_place_ids?.includes(playerId)) {
+      awards.push('first')
+      if (t.type === 'doubles') {
+        partnerName = getPartnerName(t.first_place_ids, t.first_place_names ?? [], playerId)
+      }
+    }
+    if (t.second_place_ids?.includes(playerId)) {
+      awards.push('second')
+      if (t.type === 'doubles' && !partnerName) {
+        partnerName = getPartnerName(t.second_place_ids, t.second_place_names ?? [], playerId)
+      }
+    }
+    if (t.third_place_ids?.includes(playerId)) {
+      awards.push('third')
+      if (t.type === 'doubles' && !partnerName) {
+        partnerName = getPartnerName(t.third_place_ids, t.third_place_names ?? [], playerId)
+      }
+    }
+    if (t.mvp_id === playerId) {
+      awards.push('mvp')
+    }
+
+    if (awards.length > 0) {
+      result.push({
+        tournamentId: t._id,
+        name: t.name,
+        heldDate: t.held_date,
+        location: t.location,
+        type: t.type,
+        awards,
+        partnerName,
+      })
+    }
+  }
+
+  return result
+})
+
+const MAX_VISIBLE_ACHIEVEMENTS = 3
+
+const visiblePlayerAchievements = computed(() =>
+  showAllAchievements.value
+    ? playerAchievements.value
+    : playerAchievements.value.slice(0, MAX_VISIBLE_ACHIEVEMENTS),
+)
+
+const playerAchievementSummary = computed(() => {
+  const counts = { first: 0, second: 0, third: 0, mvp: 0 }
+  for (const item of playerAchievements.value) {
+    for (const award of item.awards) {
+      counts[award] += 1
+    }
+  }
+  return counts
+})
+
+const AWARD_META: Record<TournamentAwardKind, { icon: string; label: string }> = {
+  first: { icon: '🥇', label: 'Giải nhất' },
+  second: { icon: '🥈', label: 'Giải nhì' },
+  third: { icon: '🥉', label: 'Giải ba' },
+  mvp: { icon: '⭐', label: 'MVP' },
+}
 
 // SVG Chart Path Calculations
 const chartPoints = computed(() => {
@@ -1553,6 +1649,87 @@ const svgAreaPath = computed(() => {
                 </p>
                 <span class="text-xs text-slate-400">HS {{ activePlayer.wins - activePlayer.losses }}</span>
               </div>
+            </div>
+
+            <!-- Tournament Achievements (compact card, only rendered if the player has awards) -->
+            <div v-if="playerAchievements.length > 0"
+              class="bg-slate-950 rounded-xl border border-slate-800 overflow-hidden">
+              <!-- Compact Header + Medal Tally -->
+              <div class="px-3.5 py-2.5 flex items-center justify-between gap-2 border-b border-slate-800/80">
+                <h3 class="text-xs uppercase font-bold text-slate-400 tracking-wider flex items-center gap-1.5 shrink-0">
+                  <span>🏆</span>
+                  <span>Thành tích</span>
+                </h3>
+                <div class="flex items-center flex-wrap justify-end gap-1 text-[11px] font-bold">
+                  <span v-if="playerAchievementSummary.first > 0"
+                    class="px-1.5 py-0.5 rounded-md bg-amber-500/15 border border-amber-500/30 text-amber-300">
+                    🥇 {{ playerAchievementSummary.first }}
+                  </span>
+                  <span v-if="playerAchievementSummary.second > 0"
+                    class="px-1.5 py-0.5 rounded-md bg-slate-400/15 border border-slate-400/30 text-slate-200">
+                    🥈 {{ playerAchievementSummary.second }}
+                  </span>
+                  <span v-if="playerAchievementSummary.third > 0"
+                    class="px-1.5 py-0.5 rounded-md bg-orange-500/15 border border-orange-500/30 text-orange-300">
+                    🥉 {{ playerAchievementSummary.third }}
+                  </span>
+                  <span v-if="playerAchievementSummary.mvp > 0"
+                    class="px-1.5 py-0.5 rounded-md bg-yellow-500/15 border border-yellow-400/35 text-yellow-300">
+                    ⭐ {{ playerAchievementSummary.mvp }}
+                  </span>
+                </div>
+              </div>
+
+              <!-- Compact 1-Row-Per-Tournament List -->
+              <div class="divide-y divide-slate-800/70">
+                <div v-for="item in visiblePlayerAchievements" :key="item.tournamentId"
+                  class="px-3.5 py-2 flex items-center justify-between gap-2.5">
+                  <div class="flex items-center gap-2 min-w-0">
+                    <span class="text-sm leading-none shrink-0"
+                      :title="item.awards.map((a) => AWARD_META[a].label).join(' · ')">
+                      {{ item.awards.map((a) => AWARD_META[a].icon).join('') }}
+                    </span>
+                    <div class="min-w-0">
+                      <div class="flex items-center gap-1.5 min-w-0">
+                        <p class="text-xs font-bold text-slate-100 truncate">{{ item.name }}</p>
+                        <span
+                          class="px-1.5 py-px rounded text-[10px] font-bold shrink-0"
+                          :class="
+                            item.type === 'doubles'
+                              ? 'bg-cyan-500/15 text-cyan-300'
+                              : 'bg-lime-500/15 text-lime-300'
+                          ">
+                          {{ item.type === 'doubles' ? 'Đôi' : 'Đơn' }}
+                        </span>
+                        <span v-if="item.awards.includes('mvp')"
+                          class="px-1.5 py-px rounded bg-yellow-500/15 text-yellow-300 text-[10px] font-bold shrink-0">
+                          MVP
+                        </span>
+                      </div>
+                      <p v-if="item.partnerName || item.location"
+                        class="text-[11px] text-slate-400 truncate mt-0.5">
+                        <template v-if="item.partnerName">Cùng {{ item.partnerName }}</template>
+                        <template v-if="item.partnerName && item.location"> · </template>
+                        <template v-if="item.location">{{ item.location }}</template>
+                      </p>
+                    </div>
+                  </div>
+                  <span class="font-mono text-[11px] text-slate-400 shrink-0">
+                    {{ formatDate(item.heldDate) }}
+                  </span>
+                </div>
+              </div>
+
+              <!-- Expand / Collapse Toggle when > 3 tournaments -->
+              <button v-if="playerAchievements.length > MAX_VISIBLE_ACHIEVEMENTS" type="button"
+                @click="showAllAchievements = !showAllAchievements"
+                class="w-full py-2 text-xs font-bold text-lime-400 hover:bg-slate-900/80 border-t border-slate-800/80 transition-colors cursor-pointer">
+                {{
+                  showAllAchievements
+                    ? 'Thu gọn ▴'
+                    : `Xem thêm ${playerAchievements.length - MAX_VISIBLE_ACHIEVEMENTS} giải khác ▾`
+                }}
+              </button>
             </div>
 
             <!-- SVG history Rating trend curve graph (Pure CSS custom graph) -->

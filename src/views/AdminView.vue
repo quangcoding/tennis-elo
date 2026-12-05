@@ -11,10 +11,13 @@ const AdminSessionsTab = defineAsyncComponent(
   () => import('@/components/admin/AdminSessionsTab.vue'),
 )
 const AdminMatchesTab = defineAsyncComponent(() => import('@/components/admin/AdminMatchesTab.vue'))
+const AdminTournamentsTab = defineAsyncComponent(
+  () => import('@/components/admin/AdminTournamentsTab.vue'),
+)
 
-type AdminTab = 'players' | 'seasons' | 'sessions' | 'matches'
+type AdminTab = 'players' | 'seasons' | 'sessions' | 'matches' | 'tournaments'
 
-const VALID_TABS: AdminTab[] = ['players', 'seasons', 'sessions', 'matches']
+const VALID_TABS: AdminTab[] = ['players', 'seasons', 'sessions', 'matches', 'tournaments']
 
 const route = useRoute()
 const router = useRouter()
@@ -25,6 +28,7 @@ const {
   seasons,
   sessions,
   matches,
+  tournaments,
   isLoading,
   isSaving,
   deletingId,
@@ -42,6 +46,9 @@ const {
   createMatch,
   updateMatch,
   deleteMatch,
+  createTournament,
+  updateTournament,
+  deleteTournament,
   recalculateAllElo,
 } = useAdminManager()
 
@@ -136,6 +143,7 @@ const navItems = computed(() => [
   { id: 'seasons' as AdminTab, label: 'Mùa giải', count: seasons.value.length },
   { id: 'sessions' as AdminTab, label: 'Buổi chơi', count: sessions.value.length },
   { id: 'matches' as AdminTab, label: 'Trận đấu', count: matches.value.length },
+  { id: 'tournaments' as AdminTab, label: 'Giải đấu', count: tournaments.value.length },
 ])
 </script>
 
@@ -314,7 +322,7 @@ const navItems = computed(() => [
                 Quản lý {{ navItems.find((i) => i.id === activeTab)?.label }}
               </h2>
               <p class="text-xs sm:text-sm text-slate-400 mt-0.5">
-                Thao tác trực tiếp trên Players, Seasons, Sessions và Matches
+                Thao tác trực tiếp trên Players, Seasons, Sessions, Matches và Tournaments
               </p>
             </div>
 
@@ -367,7 +375,7 @@ const navItems = computed(() => [
           </div>
 
           <!-- KPI Strip -->
-          <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
+          <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
             <button
               v-for="item in navItems"
               :key="`kpi-${item.id}`"
@@ -446,7 +454,7 @@ const navItems = computed(() => [
             :on-notify="showToast" />
 
           <AdminMatchesTab
-            v-else
+            v-else-if="activeTab === 'matches'"
             :matches="matches"
             :players="players"
             :sessions="sessions"
@@ -456,6 +464,17 @@ const navItems = computed(() => [
             :on-create="createMatch"
             :on-update="updateMatch"
             :on-delete="deleteMatch"
+            :on-notify="showToast" />
+
+          <AdminTournamentsTab
+            v-else
+            :tournaments="tournaments"
+            :players="players"
+            :is-saving="isSaving"
+            :deleting-id="deletingId"
+            :on-create="createTournament"
+            :on-update="updateTournament"
+            :on-delete="deleteTournament"
             :on-notify="showToast" />
         </main>
       </div>

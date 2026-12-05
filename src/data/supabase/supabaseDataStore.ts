@@ -1,11 +1,12 @@
 import { supabase } from '@/utils/supabase'
-import type { BatchSession, MatchRecord, Player, Season } from '@/domain/types'
+import type { BatchSession, MatchRecord, Player, Season, Tournament } from '@/domain/types'
 import type {
   DataStore,
   MatchRepository,
   PlayerRepository,
   SeasonRepository,
   SessionRepository,
+  TournamentRepository,
 } from '../types'
 
 const players: PlayerRepository = {
@@ -176,4 +177,52 @@ const matches: MatchRepository = {
   },
 }
 
-export const createSupabaseDataStore = (): DataStore => ({ players, sessions, matches, seasons })
+const tournaments: TournamentRepository = {
+  async getAll() {
+    const { data, error } = await supabase
+      .from('tournaments')
+      .select('*')
+      .order('held_date', { ascending: false })
+    if (error) throw error
+    return (data ?? []) as Tournament[]
+  },
+
+  async create(tournament) {
+    const { error } = await supabase.from('tournaments').insert([tournament])
+    if (error) throw error
+  },
+
+  async update(tournament) {
+    const { error } = await supabase
+      .from('tournaments')
+      .update({
+        name: tournament.name,
+        held_date: tournament.held_date,
+        location: tournament.location,
+        type: tournament.type,
+        first_place_ids: tournament.first_place_ids,
+        first_place_names: tournament.first_place_names,
+        second_place_ids: tournament.second_place_ids,
+        second_place_names: tournament.second_place_names,
+        third_place_ids: tournament.third_place_ids,
+        third_place_names: tournament.third_place_names,
+        mvp_id: tournament.mvp_id,
+        mvp_name: tournament.mvp_name,
+      })
+      .eq('_id', tournament._id)
+    if (error) throw error
+  },
+
+  async remove(id) {
+    const { error } = await supabase.from('tournaments').delete().eq('_id', id)
+    if (error) throw error
+  },
+}
+
+export const createSupabaseDataStore = (): DataStore => ({
+  players,
+  sessions,
+  matches,
+  seasons,
+  tournaments,
+})

@@ -60,6 +60,25 @@ export interface Season {
   created_at: string
 }
 
+export type TournamentType = 'singles' | 'doubles'
+
+export interface Tournament {
+  _id: string
+  name: string
+  held_date: string
+  location: string
+  type: TournamentType
+  first_place_ids: string[]
+  first_place_names: string[]
+  second_place_ids: string[]
+  second_place_names: string[]
+  third_place_ids: string[]
+  third_place_names: string[]
+  mvp_id: string | null
+  mvp_name: string | null
+  created_at: string
+}
+
 /** One player's result within a batch session, derived from that day's recorded matches. */
 export interface BatchPlayerEntry {
   player_id: string
