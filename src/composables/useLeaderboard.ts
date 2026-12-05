@@ -12,6 +12,7 @@ import type {
 import {
   computeBatchSession,
   computeMatchResult,
+  computeMonthlyEloGains,
   previewBatchElo,
   reverseMatchResult,
 } from '@/services/elo'
@@ -20,11 +21,13 @@ import {
   getQuarter,
   localDateToIso,
   parseLocalDate,
+  shiftMonth,
   toLocalDateString,
+  toLocalMonthString,
 } from '@/services/format'
 import { useDataStore } from '@/data/provider'
 
-export type LeaderboardTab = 'leaderboard' | 'matches'
+export type LeaderboardTab = 'leaderboard' | 'monthly_gain' | 'matches'
 export type FilterGroup = 'all' | 'high' | 'mid' | 'low'
 export type SortBy = 'rank_desc' | 'rank_asc' | 'name' | 'improvement'
 
@@ -46,6 +49,7 @@ export function useLeaderboard() {
   const searchQuery = ref('')
   const filterGroup = ref<FilterGroup>('all')
   const sortBy = ref<SortBy>('rank_desc')
+  const selectedMonth = ref(toLocalMonthString())
 
   // Single match recording state — ngày của buổi mà trận thuộc về (theo giờ local)
   const matchDate = ref(toLocalDateString())
@@ -680,6 +684,38 @@ export function useLeaderboard() {
     return index !== -1 ? index + 1 : 0
   }
 
+  // --- Monthly Top Gain Elo ---
+  const shiftSelectedMonth = (delta: number) => {
+    selectedMonth.value = shiftMonth(selectedMonth.value, delta)
+  }
+
+  const resetToCurrentMonth = () => {
+    selectedMonth.value = toLocalMonthString()
+  }
+
+  const availableMonths = computed(() => {
+    const set = new Set<string>([toLocalMonthString()])
+    matches.value.forEach((m) => set.add(toLocalMonthString(m.played_at)))
+    sessions.value.forEach((s) => set.add(toLocalMonthString(s.date)))
+    return [...set].sort((a, b) => b.localeCompare(a))
+  })
+
+  const monthlyGainList = computed(() =>
+    computeMonthlyEloGains(players.value, matches.value, sessions.value, selectedMonth.value),
+  )
+
+  const monthlyStats = computed(() => {
+    const totalMatches = matches.value.filter(
+      (m) => toLocalMonthString(m.played_at) === selectedMonth.value,
+    ).length
+    const activePlayers = monthlyGainList.value.filter(
+      (entry) => entry.matchesPlayed > 0 || entry.offlineCount > 0,
+    ).length
+    const hasActivity = totalMatches > 0 || activePlayers > 0
+    const topGainer = hasActivity ? (monthlyGainList.value[0] ?? null) : null
+    return { totalMatches, activePlayers, hasActivity, topGainer }
+  })
+
   return {
     // state
     players,
@@ -690,6 +726,7 @@ export function useLeaderboard() {
     searchQuery,
     filterGroup,
     sortBy,
+    selectedMonth,
     matchDate,
     matchSeasonId,
     matchUpdateLoading,
@@ -715,6 +752,8 @@ export function useLeaderboard() {
     submitMatch,
     cancelMatch,
     submitMatchDayUpdate,
+    shiftSelectedMonth,
+    resetToCurrentMonth,
     // helpers
     getBatchEloPreview,
     getQuarter,
@@ -725,6 +764,9 @@ export function useLeaderboard() {
     matchDayEntries,
     matchDayHistory,
     getPlayerRank,
+    availableMonths,
+    monthlyGainList,
+    monthlyStats,
   }
 }
 

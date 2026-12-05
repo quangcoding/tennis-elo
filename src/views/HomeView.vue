@@ -3,7 +3,14 @@ import { ref, computed, onMounted, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import type { MatchRecord, Player } from '@/domain/types'
 import { GUEST_NAME, isGuestId, makeGuestId } from '@/domain/constants'
-import { getAvatarGradient, getInitials, formatDate, formatRelativeDate } from '@/services/format'
+import {
+  formatDate,
+  formatMonthYear,
+  formatRelativeDate,
+  getAvatarGradient,
+  getInitials,
+  toLocalMonthString,
+} from '@/services/format'
 import AdminPinPad from '@/components/AdminPinPad.vue'
 import { useAdminAuth } from '@/composables/useAdminAuth'
 import { useLeaderboard, type MatchSuccess } from '@/composables/useLeaderboard'
@@ -28,6 +35,7 @@ const {
   searchQuery,
   filterGroup,
   sortBy,
+  selectedMonth,
   matchDate,
   matchSeasonId,
   matchUpdateLoading,
@@ -41,12 +49,17 @@ const {
   submitMatch: recordMatch,
   submitMatchDayUpdate,
   cancelMatch,
+  shiftSelectedMonth,
+  resetToCurrentMonth,
   statsHero,
   filteredPlayers,
   matchesByDay,
   matchDayEntries,
   matchDayHistory,
   getPlayerRank,
+  availableMonths,
+  monthlyGainList,
+  monthlyStats,
 } = useLeaderboard()
 
 // --- View-local modal state ---
@@ -86,6 +99,8 @@ onMounted(async () => {
   checkAuth()
   if (route.query.tab === 'matches') {
     currentTab.value = 'matches'
+  } else if (route.query.tab === 'monthly_gain') {
+    currentTab.value = 'monthly_gain'
   } else if (route.query.tab === 'leaderboard') {
     currentTab.value = 'leaderboard'
   }
@@ -454,7 +469,9 @@ const svgAreaPath = computed(() => {
         </div>
 
         <!-- View Controls: Tabs, Search Bar, Filters -->
-        <div class="px-4 pt-2 pb-3 sticky top-0 bg-slate-900/95 backdrop-blur-md z-20">
+        <div
+          v-show="currentTab === 'leaderboard' || currentTab === 'monthly_gain'"
+          class="px-4 pt-2 pb-3 sticky top-0 bg-slate-900/95 backdrop-blur-md z-20">
           <!-- Search & Filter Controls -->
           <div v-show="currentTab === 'leaderboard'" class="space-y-2.5">
             <!-- Search bar -->
@@ -509,6 +526,53 @@ const svgAreaPath = computed(() => {
                 <option value="name">Sắp xếp: Tên (A-Z)</option>
                 <option value="improvement">Sắp xếp: Tiến bộ tốt nhất</option>
               </select>
+            </div>
+          </div>
+
+          <!-- Monthly Top Gain Controls -->
+          <div v-show="currentTab === 'monthly_gain'" class="space-y-2.5">
+            <!-- Month Switcher Bar -->
+            <div
+              class="bg-slate-950/95 border border-slate-700/80 rounded-xl p-1.5 flex items-center justify-between gap-2">
+              <button type="button" @click="shiftSelectedMonth(-1)"
+                class="w-10 h-10 rounded-lg bg-slate-900 hover:bg-slate-800 active:scale-95 text-slate-300 hover:text-lime-400 flex items-center justify-center transition-all cursor-pointer shrink-0"
+                aria-label="Tháng trước">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7" />
+                </svg>
+              </button>
+
+              <div class="text-center min-w-0">
+                <p class="text-sm font-extrabold text-slate-100">{{ formatMonthYear(selectedMonth) }}</p>
+                <p v-if="selectedMonth === toLocalMonthString()"
+                  class="text-[11px] font-bold text-lime-400">
+                  Tháng hiện tại
+                </p>
+                <button v-else type="button" @click="resetToCurrentMonth"
+                  class="text-[11px] font-bold text-slate-400 hover:text-lime-400 underline cursor-pointer">
+                  Về tháng hiện tại
+                </button>
+              </div>
+
+              <button type="button" @click="shiftSelectedMonth(1)"
+                class="w-10 h-10 rounded-lg bg-slate-900 hover:bg-slate-800 active:scale-95 text-slate-300 hover:text-lime-400 flex items-center justify-center transition-all cursor-pointer shrink-0"
+                aria-label="Tháng sau">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7" />
+                </svg>
+              </button>
+            </div>
+
+            <!-- Quick Month Pills -->
+            <div class="flex items-center gap-2 overflow-x-auto no-scrollbar scroll-smooth py-0.5">
+              <button v-for="m in availableMonths" :key="m" type="button" @click="selectedMonth = m" :class="[
+                'text-xs font-bold px-3.5 py-2 min-h-9 rounded-xl border transition-all shrink-0 cursor-pointer active:scale-95',
+                selectedMonth === m
+                  ? 'bg-lime-500 border-lime-500 text-slate-950 shadow-md shadow-lime-500/15'
+                  : 'bg-slate-950 border-slate-700/80 text-slate-300 hover:text-slate-100',
+              ]">
+                {{ formatMonthYear(m) }}
+              </button>
             </div>
           </div>
         </div>
@@ -577,6 +641,89 @@ const svgAreaPath = computed(() => {
               </div>
             </div>
           </div>
+        </div>
+
+        <!-- Monthly Top Gain Elo Tab -->
+        <div v-show="currentTab === 'monthly_gain'" class="px-4 pt-1 pb-6 space-y-3">
+          <div v-if="!monthlyStats.hasActivity"
+            class="bg-slate-900/60 border border-slate-800 rounded-2xl py-12 px-4 text-center space-y-1.5">
+            <p class="text-slate-300 text-sm font-bold">
+              Chưa có trận đấu hoặc biến động Elo nào trong {{ formatMonthYear(selectedMonth) }}
+            </p>
+            <p class="text-xs text-slate-500">Chọn tháng khác ở phía trên để xem lại lịch sử.</p>
+          </div>
+
+          <template v-else>
+            <!-- Month Summary Strip -->
+            <div
+              class="bg-slate-900/90 border border-slate-800 rounded-2xl p-3.5 flex items-center justify-between gap-3">
+              <div class="text-xs text-slate-300 space-y-0.5">
+                <p class="font-bold text-slate-100">
+                  {{ monthlyStats.totalMatches }} trận · {{ monthlyStats.activePlayers }} tay vợt tham gia
+                </p>
+                <p v-if="monthlyStats.topGainer && monthlyStats.topGainer.eloGain > 0"
+                  class="text-lime-400 font-semibold">
+                  Dẫn đầu: {{ monthlyStats.topGainer.player.name }}
+                  (+{{ monthlyStats.topGainer.eloGain.toFixed(2) }})
+                </p>
+                <p v-else class="text-slate-400">Xếp hạng theo mức tăng Elo trong tháng</p>
+              </div>
+              <span
+                class="px-2.5 py-1 rounded-xl bg-lime-500/15 border border-lime-500/30 text-lime-400 text-xs font-extrabold shrink-0">
+                Top Gain
+              </span>
+            </div>
+
+            <!-- Ranked Monthly Gain List -->
+            <div v-for="(item, idx) in monthlyGainList" :key="item.player._id"
+              @click="openPlayerDetails(item.player)"
+              :class="[
+                'bg-slate-900/80 border border-slate-800 rounded-2xl p-3.5 flex items-center justify-between gap-3 cursor-pointer hover:border-slate-700 active:bg-slate-800/60 transition-all min-h-[72px]',
+                item.matchesPlayed === 0 && item.offlineCount === 0 ? 'opacity-55' : '',
+              ]">
+              <div class="flex items-center space-x-3 min-w-0">
+                <div class="w-8 text-center font-extrabold text-sm shrink-0">
+                  <span v-if="idx === 0 && item.eloGain > 0" class="text-2xl">🥇</span>
+                  <span v-else-if="idx === 1 && item.eloGain > 0" class="text-2xl">🥈</span>
+                  <span v-else-if="idx === 2 && item.eloGain > 0" class="text-2xl">🥉</span>
+                  <span v-else class="text-slate-400 font-bold">#{{ idx + 1 }}</span>
+                </div>
+
+                <div :class="[
+                  'w-11 h-11 rounded-full bg-gradient-to-br flex items-center justify-center text-sm font-black text-slate-100 shadow-md shrink-0 uppercase',
+                  getAvatarGradient(item.player.name),
+                ]">
+                  {{ getInitials(item.player.name) }}
+                </div>
+
+                <div class="min-w-0">
+                  <h4 class="text-base font-bold text-slate-100 truncate">{{ item.player.name }}</h4>
+                  <p class="text-xs text-slate-400 mt-0.5 font-medium">
+                    {{ item.matchesPlayed }} trận • {{ item.wins }}T - {{ item.losses }}B<span
+                      v-if="item.offlineCount > 0" class="text-amber-400">
+                      • {{ item.offlineCount }} off</span>
+                  </p>
+                </div>
+              </div>
+
+              <div class="text-right shrink-0">
+                <span :class="[
+                  'inline-block px-2.5 py-1 rounded-xl font-mono text-base font-black border',
+                  item.eloGain > 0
+                    ? 'bg-emerald-500/15 border-emerald-500/30 text-emerald-400'
+                    : item.eloGain < 0
+                      ? 'bg-red-500/15 border-red-500/30 text-red-400'
+                      : 'bg-slate-950 border-slate-800 text-slate-400',
+                ]">
+                  {{ item.eloGain > 0 ? '+' : '' }}{{ item.eloGain.toFixed(2) }}
+                </span>
+
+                <p class="text-[11px] font-mono text-slate-400 mt-1 font-semibold">
+                  {{ item.startElo.toFixed(2) }} → {{ item.endElo.toFixed(2) }}
+                </p>
+              </div>
+            </div>
+          </template>
         </div>
 
         <!-- Match History List Tab -->
@@ -653,10 +800,10 @@ const svgAreaPath = computed(() => {
 
       <!-- App Bottom Tab Bar & FAB -->
       <nav
-        class="absolute bottom-0 left-0 right-0 min-h-[72px] bg-slate-900/95 border-t border-slate-800 backdrop-blur-md flex justify-around items-center px-4 pt-1.5 pb-[calc(0.5rem+env(safe-area-inset-bottom))] z-30 shrink-0">
+        class="absolute bottom-0 left-0 right-0 min-h-[72px] bg-slate-900/95 border-t border-slate-800 backdrop-blur-md flex justify-around items-center px-2 pt-1.5 pb-[calc(0.5rem+env(safe-area-inset-bottom))] z-30 shrink-0">
         <!-- Leaderboard Tab trigger -->
-        <button @click="currentTab = 'leaderboard'" :class="[
-          'flex flex-col items-center justify-center gap-1 min-w-[84px] min-h-[52px] rounded-xl transition-all focus:outline-none cursor-pointer active:scale-95',
+        <button type="button" @click="currentTab = 'leaderboard'" :class="[
+          'flex flex-col items-center justify-center gap-1 min-w-[68px] px-2 min-h-[52px] rounded-xl transition-all focus:outline-none cursor-pointer active:scale-95',
           currentTab === 'leaderboard'
             ? 'text-lime-400'
             : 'text-slate-400 hover:text-slate-200',
@@ -669,9 +816,24 @@ const svgAreaPath = computed(() => {
           <span class="text-xs font-bold tracking-wide">Hạng</span>
         </button>
 
+        <!-- Monthly Top Gain Elo Tab trigger -->
+        <button type="button" @click="currentTab = 'monthly_gain'" :class="[
+          'flex flex-col items-center justify-center gap-1 min-w-[68px] px-2 min-h-[52px] rounded-xl transition-all focus:outline-none cursor-pointer active:scale-95',
+          currentTab === 'monthly_gain'
+            ? 'text-lime-400'
+            : 'text-slate-400 hover:text-slate-200',
+        ]">
+          <!-- Trending Up Icon -->
+          <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round"
+              d="M2.25 18L9 11.25l4.306 4.307a11.95 11.95 0 015.814-5.519l2.74-1.22m0 0l-5.94-2.28m5.94 2.28l-2.28 5.941" />
+          </svg>
+          <span class="text-xs font-bold tracking-wide">Top Tháng</span>
+        </button>
+
         <!-- Dynamic Action Plus Button (FAB) — Admin only -->
         <button v-if="isAdmin" type="button" @click="showFabMenu ? (showFabMenu = false) : openFabMenu()"
-          class="w-14 h-14 rounded-full bg-gradient-to-tr from-lime-400 to-emerald-500 text-slate-950 flex items-center justify-center shadow-xl shadow-lime-500/25 -translate-y-4 hover:scale-105 active:scale-95 transition-all focus:outline-none cursor-pointer relative z-40"
+          class="w-14 h-14 rounded-full bg-gradient-to-tr from-lime-400 to-emerald-500 text-slate-950 flex items-center justify-center shadow-xl shadow-lime-500/25 -translate-y-4 hover:scale-105 active:scale-95 transition-all focus:outline-none cursor-pointer relative z-40 shrink-0"
           aria-label="Ghi nhận nhanh">
           <!-- Plus Icon -->
           <svg class="w-7 h-7 stroke-current transition-transform"
@@ -681,8 +843,8 @@ const svgAreaPath = computed(() => {
         </button>
 
         <!-- Match History Tab trigger -->
-        <button @click="currentTab = 'matches'" :class="[
-          'flex flex-col items-center justify-center gap-1 min-w-[84px] min-h-[52px] rounded-xl transition-all focus:outline-none cursor-pointer active:scale-95',
+        <button type="button" @click="currentTab = 'matches'" :class="[
+          'flex flex-col items-center justify-center gap-1 min-w-[68px] px-2 min-h-[52px] rounded-xl transition-all focus:outline-none cursor-pointer active:scale-95',
           currentTab === 'matches'
             ? 'text-lime-400'
             : 'text-slate-400 hover:text-slate-200',

@@ -7,7 +7,7 @@ import type {
   Player,
   PlayerEloChange,
 } from '@/domain/types'
-import { getQuarter, localDateToIso, parseLocalDate } from './format'
+import { getQuarter, localDateToIso, parseLocalDate, toLocalMonthString } from './format'
 
 const round2 = (n: number) => Math.round(n * 100) / 100
 
@@ -244,6 +244,7 @@ export const computeMatchResult = (
 interface PlayerTimelineEvent {
   timestamp: number
   orderKey: string
+  month: string
   kind: 'win' | 'loss' | 'offline'
   eloChange: number
 }
@@ -257,10 +258,11 @@ const getPlayerTimelineEvents = (
 
   matches.forEach((m) => {
     const timestamp = new Date(m.played_at).getTime()
+    const month = toLocalMonthString(m.played_at)
     if (m.winner_ids.includes(playerId)) {
-      events.push({ timestamp, orderKey: m.id, kind: 'win', eloChange: m.elo_change })
+      events.push({ timestamp, orderKey: m.id, month, kind: 'win', eloChange: m.elo_change })
     } else if (m.loser_ids.includes(playerId)) {
-      events.push({ timestamp, orderKey: m.id, kind: 'loss', eloChange: m.elo_change })
+      events.push({ timestamp, orderKey: m.id, month, kind: 'loss', eloChange: m.elo_change })
     }
   })
 
@@ -270,6 +272,7 @@ const getPlayerTimelineEvents = (
     events.push({
       timestamp: new Date(s.date).getTime(),
       orderKey: s._id,
+      month: toLocalMonthString(s.date),
       kind: 'offline',
       eloChange: OFFLINE_PENALTY,
     })
@@ -284,6 +287,7 @@ const replayEventsFrom = (startScore: number, events: PlayerTimelineEvent[]) => 
   let matchesPlayed = 0
   let wins = 0
   let losses = 0
+  let offlineCount = 0
 
   events.forEach((ev) => {
     if (ev.kind === 'win') {
@@ -296,11 +300,12 @@ const replayEventsFrom = (startScore: number, events: PlayerTimelineEvent[]) => 
       losses += 1
     } else {
       score = round2(Math.max(MIN_SCORE, score - ev.eloChange))
+      offlineCount += 1
     }
     history.push(score)
   })
 
-  return { score, history, matchesPlayed, wins, losses }
+  return { score, history, matchesPlayed, wins, losses, offlineCount }
 }
 
 export interface ReverseMatchContext {
@@ -428,3 +433,54 @@ export const recalculateAllPlayers = (
       losses: replayed.losses,
     }
   })
+
+export interface MonthlyPlayerGain {
+  player: Player
+  eloGain: number
+  startElo: number
+  endElo: number
+  matchesPlayed: number
+  wins: number
+  losses: number
+  offlineCount: number
+}
+
+/**
+ * Computes each player's net Elo gain during `monthKey` (`YYYY-MM`) by
+ * replaying their chronological timeline up to the start of the month and
+ * then across all events inside that month, respecting the `MIN_SCORE` floor.
+ */
+export const computeMonthlyEloGains = (
+  players: Player[],
+  matches: MatchRecord[],
+  sessions: BatchSession[],
+  monthKey: string,
+): MonthlyPlayerGain[] =>
+  players
+    .map((player) => {
+      const events = getPlayerTimelineEvents(player._id, matches, sessions)
+      const beforeEvents = events.filter((ev) => ev.month < monthKey)
+      const monthEvents = events.filter((ev) => ev.month === monthKey)
+
+      const beforeReplay = replayEventsFrom(player.initial_score, beforeEvents)
+      const monthReplay = replayEventsFrom(beforeReplay.score, monthEvents)
+
+      return {
+        player,
+        eloGain: round2(monthReplay.score - beforeReplay.score),
+        startElo: beforeReplay.score,
+        endElo: monthReplay.score,
+        matchesPlayed: monthReplay.matchesPlayed,
+        wins: monthReplay.wins,
+        losses: monthReplay.losses,
+        offlineCount: monthReplay.offlineCount,
+      }
+    })
+    .sort(
+      (a, b) =>
+        b.eloGain - a.eloGain ||
+        b.wins - a.wins ||
+        a.losses - b.losses ||
+        b.player.current_score - a.player.current_score ||
+        a.player.name.localeCompare(b.player.name, 'vi'),
+    )

@@ -114,3 +114,22 @@ export const formatDateTime = (isoString: string): string => {
   const minutes = String(d.getMinutes()).padStart(2, '0')
   return `${formatDate(isoString)} ${hours}:${minutes}`
 }
+
+/** Return `YYYY-MM` in local time for a `Date` or ISO/date string. */
+export const toLocalMonthString = (input: Date | string = new Date()): string =>
+  toLocalDateString(input).slice(0, 7)
+
+/** Format `'YYYY-MM'` as `'Tháng MM/YYYY'`. */
+export const formatMonthYear = (monthKey: string): string => {
+  const [year = '', month = ''] = monthKey.split('-')
+  return `Tháng ${month}/${year}`
+}
+
+/** Shift a `'YYYY-MM'` string by `deltaMonths` and return the new `'YYYY-MM'`. */
+export const shiftMonth = (monthKey: string, deltaMonths: number): string => {
+  const [yearStr, monthStr] = monthKey.split('-')
+  const year = Number(yearStr)
+  const month = Number(monthStr)
+  const d = new Date(year, month - 1 + deltaMonths, 1)
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`
+}
