@@ -7,7 +7,13 @@ import type {
   Player,
   PlayerEloChange,
 } from '@/domain/types'
-import { getQuarter, localDateToIso, parseLocalDate, toLocalMonthString } from './format'
+import {
+  getQuarter,
+  localDateToIso,
+  parseLocalDate,
+  toLocalDateString,
+  toLocalMonthString,
+} from './format'
 
 const round2 = (n: number) => Math.round(n * 100) / 100
 
@@ -244,6 +250,7 @@ export const computeMatchResult = (
 interface PlayerTimelineEvent {
   timestamp: number
   orderKey: string
+  day: string
   month: string
   kind: 'win' | 'loss' | 'offline'
   eloChange: number
@@ -258,11 +265,12 @@ const getPlayerTimelineEvents = (
 
   matches.forEach((m) => {
     const timestamp = new Date(m.played_at).getTime()
+    const day = toLocalDateString(m.played_at)
     const month = toLocalMonthString(m.played_at)
     if (m.winner_ids.includes(playerId)) {
-      events.push({ timestamp, orderKey: m.id, month, kind: 'win', eloChange: m.elo_change })
+      events.push({ timestamp, orderKey: m.id, day, month, kind: 'win', eloChange: m.elo_change })
     } else if (m.loser_ids.includes(playerId)) {
-      events.push({ timestamp, orderKey: m.id, month, kind: 'loss', eloChange: m.elo_change })
+      events.push({ timestamp, orderKey: m.id, day, month, kind: 'loss', eloChange: m.elo_change })
     }
   })
 
@@ -272,6 +280,7 @@ const getPlayerTimelineEvents = (
     events.push({
       timestamp: new Date(s.date).getTime(),
       orderKey: s._id,
+      day: toLocalDateString(s.date),
       month: toLocalMonthString(s.date),
       kind: 'offline',
       eloChange: OFFLINE_PENALTY,
@@ -484,3 +493,47 @@ export const computeMonthlyEloGains = (
         b.player.current_score - a.player.current_score ||
         a.player.name.localeCompare(b.player.name, 'vi'),
     )
+
+/**
+ * Computes each player's net Elo delta in the most recent play day (session).
+ * Returns `null` for players who did not participate (no matches & no offline penalty)
+ * in that latest session, or when no sessions/matches exist yet.
+ */
+export const computeLatestSessionTrends = (
+  players: Player[],
+  matches: MatchRecord[],
+  sessions: BatchSession[],
+): Map<string, number | null> => {
+  const result = new Map<string, number | null>()
+
+  let latestDay: string | null = null
+  matches.forEach((m) => {
+    const day = toLocalDateString(m.played_at)
+    if (!latestDay || day > latestDay) latestDay = day
+  })
+  sessions.forEach((s) => {
+    if (!s.changes.some((c) => c.offline)) return
+    const day = toLocalDateString(s.date)
+    if (!latestDay || day > latestDay) latestDay = day
+  })
+
+  if (!latestDay) {
+    players.forEach((p) => result.set(p._id, null))
+    return result
+  }
+
+  players.forEach((player) => {
+    const events = getPlayerTimelineEvents(player._id, matches, sessions)
+    const dayEvents = events.filter((ev) => ev.day === latestDay)
+    if (dayEvents.length === 0) {
+      result.set(player._id, null)
+      return
+    }
+    const beforeEvents = events.filter((ev) => ev.day < latestDay!)
+    const beforeReplay = replayEventsFrom(player.initial_score, beforeEvents)
+    const dayReplay = replayEventsFrom(beforeReplay.score, dayEvents)
+    result.set(player._id, round2(dayReplay.score - beforeReplay.score))
+  })
+
+  return result
+}

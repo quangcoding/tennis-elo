@@ -63,6 +63,7 @@ const {
   matchDayEntries,
   matchDayHistory,
   getPlayerRank,
+  getLatestSessionTrend,
   availableMonths,
   monthlyGainList,
   monthlyStats,
@@ -152,12 +153,9 @@ onMounted(async () => {
     currentTab.value = 'leaderboard'
   }
 
-  // Fast first paint: fetch players immediately; load matches/seasons/sessions lazily unless needed now.
-  const tasks: Promise<void>[] = [initLeaderboard()]
-  if (currentTab.value !== 'leaderboard') {
-    tasks.push(ensureSecondaryLoaded())
-  }
-  await Promise.all(tasks)
+  // Fast first paint: fetch players immediately; load matches/seasons/sessions in background for trends & other tabs.
+  await initLeaderboard()
+  void ensureSecondaryLoaded()
 })
 
 watch(
@@ -712,19 +710,20 @@ const svgAreaPath = computed(() => {
               </span>
 
               <div class="flex items-center justify-end text-xs mt-1 font-bold">
-                <span v-if="player.current_score > player.initial_score" class="text-emerald-400 flex items-center">
+                <span v-if="getLatestSessionTrend(player._id) === null" class="text-slate-500">-</span>
+                <span v-else-if="getLatestSessionTrend(player._id)! > 0" class="text-emerald-400 flex items-center">
                   <svg class="w-3.5 h-3.5 mr-0.5 fill-current" viewBox="0 0 24 24">
                     <path d="M4 12l1.41 1.41L11 7.83V20h2V7.83l5.58 5.59L20 12l-8-8-8 8z" />
                   </svg>
-                  +{{ (player.current_score - player.initial_score).toFixed(2) }}
+                  +{{ getLatestSessionTrend(player._id)!.toFixed(2) }}
                 </span>
-                <span v-else-if="player.current_score < player.initial_score" class="text-red-400 flex items-center">
+                <span v-else-if="getLatestSessionTrend(player._id)! < 0" class="text-red-400 flex items-center">
                   <svg class="w-3.5 h-3.5 mr-0.5 fill-current" viewBox="0 0 24 24">
                     <path d="M20 12l-1.41-1.41L13 16.17V4h-2v12.17l-5.58-5.59L4 12l8 8 8-8z" />
                   </svg>
-                  {{ (player.current_score - player.initial_score).toFixed(2) }}
+                  {{ getLatestSessionTrend(player._id)!.toFixed(2) }}
                 </span>
-                <span v-else class="text-slate-500">0.00</span>
+                <span v-else class="text-slate-400">0.00</span>
               </div>
             </div>
           </div>

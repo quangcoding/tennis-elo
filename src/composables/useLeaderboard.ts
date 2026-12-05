@@ -11,6 +11,7 @@ import type {
 } from '@/domain/types'
 import {
   computeBatchSession,
+  computeLatestSessionTrends,
   computeMatchResult,
   computeMonthlyEloGains,
   previewBatchElo,
@@ -741,6 +742,13 @@ export function useLeaderboard() {
     return index !== -1 ? index + 1 : 0
   }
 
+  const latestSessionTrends = computed(() =>
+    computeLatestSessionTrends(players.value, matches.value, sessions.value),
+  )
+
+  const getLatestSessionTrend = (playerId: string): number | null =>
+    latestSessionTrends.value.get(playerId) ?? null
+
   // --- Monthly Top Gain Elo ---
   const shiftSelectedMonth = (delta: number) => {
     selectedMonth.value = shiftMonth(selectedMonth.value, delta)
@@ -829,6 +837,7 @@ export function useLeaderboard() {
     matchDayEntries,
     matchDayHistory,
     getPlayerRank,
+    getLatestSessionTrend,
     availableMonths,
     monthlyGainList,
     monthlyStats,
