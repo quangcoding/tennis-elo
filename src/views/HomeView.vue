@@ -4,6 +4,7 @@ import { useRoute, useRouter } from 'vue-router'
 import type { MatchRecord, Player } from '@/domain/types'
 import { GUEST_NAME, isGuestId, makeGuestId } from '@/domain/constants'
 import { getAvatarGradient, getInitials, formatDate, formatRelativeDate } from '@/services/format'
+import AdminPinPad from '@/components/AdminPinPad.vue'
 import { useAdminAuth } from '@/composables/useAdminAuth'
 import { useLeaderboard, type MatchSuccess } from '@/composables/useLeaderboard'
 
@@ -56,9 +57,8 @@ const activePlayer = ref<Player | null>(null)
 
 // --- Admin PIN login modal state ---
 const showAdminLoginModal = ref(false)
-const adminPin = ref('')
-const showAdminPin = ref(false)
 const adminPinError = ref('')
+const adminPinErrorKey = ref(0)
 
 // Toast feedback for quick actions (e.g. confirming the day's Elo update)
 const toastMessage = ref('')
@@ -96,7 +96,6 @@ watch(
   () => route.query.adminLogin,
   (val) => {
     if (val === '1' && !checkAuth()) {
-      adminPin.value = ''
       adminPinError.value = ''
       showAdminLoginModal.value = true
     }
@@ -105,15 +104,12 @@ watch(
 )
 
 const openAdminLoginModal = () => {
-  adminPin.value = ''
   adminPinError.value = ''
-  showAdminPin.value = false
   showAdminLoginModal.value = true
 }
 
 const closeAdminLoginModal = () => {
   showAdminLoginModal.value = false
-  adminPin.value = ''
   adminPinError.value = ''
   if (route.query.adminLogin || route.query.redirect) {
     const query = route.query.tab ? { tab: route.query.tab } : {}
@@ -121,26 +117,14 @@ const closeAdminLoginModal = () => {
   }
 }
 
-const handleAdminPinInput = (e: Event) => {
-  const target = e.target as HTMLInputElement
-  const cleaned = target.value.replace(/\D/g, '').slice(0, 6)
-  adminPin.value = cleaned
-  target.value = cleaned
-  if (adminPinError.value) adminPinError.value = ''
-}
-
-const submitAdminPin = () => {
+const submitAdminPin = (pin: string) => {
   adminPinError.value = ''
-  if (adminPin.value.length !== 6) {
-    adminPinError.value = 'Vui lòng nhập đủ 6 chữ số.'
-    return
-  }
-  if (!loginAdmin(adminPin.value)) {
-    adminPinError.value = 'Mã PIN không đúng.'
+  if (!loginAdmin(pin)) {
+    adminPinError.value = 'Mã PIN không đúng, vui lòng thử lại.'
+    adminPinErrorKey.value += 1
     return
   }
   showAdminLoginModal.value = false
-  adminPin.value = ''
   showToast('Đã đăng nhập quyền Admin (hiệu lực 24 giờ)!')
 
   const redirectTarget = route.query.redirect
@@ -1140,64 +1124,41 @@ const svgAreaPath = computed(() => {
       <div v-if="isAdmin && showAddMatchModal" @click="closeAddMatchModal"
         class="absolute inset-0 bg-slate-950/80 backdrop-blur-sm z-30"></div>
 
-      <!-- MODAL: ADMIN 6-DIGIT PIN LOGIN -->
+      <!-- MODAL: ADMIN 6-DIGIT BANKING-STYLE PIN LOGIN -->
       <div v-if="showAdminLoginModal"
         class="absolute inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/85 backdrop-blur-sm"
         @click.self="closeAdminLoginModal">
-        <div class="w-full max-w-sm bg-slate-900 border border-slate-700 rounded-3xl shadow-2xl overflow-hidden">
-          <div class="px-5 py-4 border-b border-slate-800 flex items-center justify-between">
-            <div>
-              <h2 class="text-base font-extrabold text-slate-100">Đăng nhập Admin</h2>
-              <p class="text-xs text-slate-400 mt-0.5">Nhập mã PIN 6 chữ số (hiệu lực 24 giờ)</p>
+        <div
+          class="w-full max-w-sm max-h-[92%] overflow-y-auto bg-slate-900 border border-slate-700/80 rounded-3xl shadow-2xl">
+          <div class="px-5 pt-5 pb-3 flex items-start justify-between gap-3">
+            <div class="flex items-center gap-3">
+              <div
+                class="w-10 h-10 rounded-2xl bg-gradient-to-tr from-lime-400 to-emerald-500 text-slate-950 flex items-center justify-center shadow-lg shadow-lime-500/20 shrink-0">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.3" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round"
+                    d="M16.5 10.5V6.75a4.5 4.5 0 10-9 0v3.75m-.75 11.25h10.5a2.25 2.25 0 002.25-2.25v-6.75a2.25 2.25 0 00-2.25-2.25H6.75a2.25 2.25 0 00-2.25 2.25v6.75a2.25 2.25 0 002.25 2.25z" />
+                </svg>
+              </div>
+              <div>
+                <h2 class="text-base font-extrabold text-slate-100">Nhập mã PIN Admin</h2>
+                <p class="text-xs text-slate-400 mt-0.5">Hiệu lực 24 giờ trên thiết bị này</p>
+              </div>
             </div>
             <button type="button" @click="closeAdminLoginModal"
-              class="w-9 h-9 rounded-full bg-slate-800 text-slate-300 hover:text-slate-100 flex items-center justify-center cursor-pointer"
+              class="w-9 h-9 rounded-full bg-slate-800 text-slate-300 hover:text-slate-100 flex items-center justify-center cursor-pointer shrink-0"
               aria-label="Đóng">
               ✕
             </button>
           </div>
 
-          <form class="p-5 space-y-4" @submit.prevent="submitAdminPin">
-            <div v-if="adminPinError"
-              class="p-3 bg-red-950/80 border border-red-500/30 text-red-300 rounded-xl text-sm font-semibold">
-              {{ adminPinError }}
-            </div>
-
-            <div class="space-y-2.5">
-              <div class="relative">
-                <input :value="adminPin" @input="handleAdminPinInput"
-                  :type="showAdminPin ? 'text' : 'password'" inputmode="numeric" maxlength="6"
-                  autocomplete="one-time-code" placeholder="••••••" autofocus
-                  class="w-full bg-slate-950 text-center font-mono text-2xl tracking-[0.5em] text-slate-100 px-4 py-3.5 rounded-xl border border-slate-700/80 placeholder-slate-600 focus:outline-none focus:border-lime-500/70" />
-                <button type="button" @click="showAdminPin = !showAdminPin"
-                  class="absolute inset-y-0 right-0 px-3 text-xs font-bold text-slate-400 hover:text-slate-200 cursor-pointer">
-                  {{ showAdminPin ? 'Ẩn' : 'Hiện' }}
-                </button>
-              </div>
-
-              <!-- 6-dot progress indicator -->
-              <div class="flex justify-center gap-2">
-                <span v-for="i in 6" :key="i"
-                  class="w-2.5 h-2.5 rounded-full transition-colors"
-                  :class="i <= adminPin.length ? 'bg-lime-400' : 'bg-slate-700'"></span>
-              </div>
-
-              <p v-if="isDefaultPin" class="text-[11px] text-amber-400/90 text-center">
-                Đang dùng mã PIN mặc định (chưa cấu hình VITE_ADMIN_PIN).
-              </p>
-            </div>
-
-            <div class="flex items-center gap-2 pt-1">
-              <button type="button" @click="closeAdminLoginModal"
-                class="flex-1 py-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-sm font-bold cursor-pointer">
-                Hủy
-              </button>
-              <button type="submit" :disabled="adminPin.length !== 6"
-                class="flex-1 py-3 rounded-xl bg-gradient-to-r from-lime-400 to-emerald-500 text-slate-950 font-extrabold text-sm cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed">
-                Xác nhận
-              </button>
-            </div>
-          </form>
+          <div class="px-5 pb-5 pt-2">
+            <AdminPinPad
+              :error="adminPinError"
+              :error-key="adminPinErrorKey"
+              :show-default-hint="isDefaultPin"
+              @submit="submitAdminPin"
+              @clear-error="adminPinError = ''" />
+          </div>
         </div>
       </div>
 

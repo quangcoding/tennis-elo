@@ -2,6 +2,7 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import AdminMatchesTab from '@/components/admin/AdminMatchesTab.vue'
+import AdminPinPad from '@/components/AdminPinPad.vue'
 import AdminPlayersTab from '@/components/admin/AdminPlayersTab.vue'
 import AdminSeasonsTab from '@/components/admin/AdminSeasonsTab.vue'
 import AdminSessionsTab from '@/components/admin/AdminSessionsTab.vue'
@@ -41,9 +42,8 @@ const {
   recalculateAllElo,
 } = useAdminManager()
 
-const passwordInput = ref('')
-const showPassword = ref(false)
 const loginError = ref('')
+const loginErrorKey = ref(0)
 
 const toastMessage = ref('')
 const toastType = ref<'success' | 'error'>('success')
@@ -91,32 +91,18 @@ onMounted(() => {
   }
 })
 
-const handlePinInput = (e: Event) => {
-  const target = e.target as HTMLInputElement
-  const cleaned = target.value.replace(/\D/g, '').slice(0, 6)
-  passwordInput.value = cleaned
-  target.value = cleaned
-  if (loginError.value) loginError.value = ''
-}
-
-const handleLogin = () => {
+const handleLogin = (pin: string) => {
   loginError.value = ''
-  if (passwordInput.value.length !== 6) {
-    loginError.value = 'Vui lòng nhập đủ 6 chữ số.'
+  if (!login(pin)) {
+    loginError.value = 'Mã PIN không đúng, vui lòng thử lại.'
+    loginErrorKey.value += 1
     return
   }
-  const ok = login(passwordInput.value)
-  if (!ok) {
-    loginError.value = 'Mã PIN không đúng.'
-    return
-  }
-  passwordInput.value = ''
   void fetchInitialData()
 }
 
 const handleLogout = () => {
   logout()
-  passwordInput.value = ''
   loginError.value = ''
   void router.replace('/')
 }
@@ -169,46 +155,12 @@ const navItems = computed(() => [
           </div>
         </div>
 
-        <form class="space-y-4" @submit.prevent="handleLogin">
-          <div
-            v-if="loginError"
-            class="p-3 rounded-xl bg-red-950/80 border border-red-500/30 text-red-300 text-sm font-semibold">
-            {{ loginError }}
-          </div>
-
-          <div class="space-y-1.5">
-            <label class="block text-xs uppercase font-bold text-slate-400 tracking-wider">
-              Mã PIN Admin (6 chữ số)
-            </label>
-            <div class="relative">
-              <input
-                :value="passwordInput"
-                @input="handlePinInput"
-                :type="showPassword ? 'text' : 'password'"
-                inputmode="numeric"
-                maxlength="6"
-                placeholder="••••••"
-                autocomplete="one-time-code"
-                class="w-full bg-slate-950 text-center font-mono text-xl tracking-[0.4em] text-slate-100 pl-3.5 pr-16 py-3 rounded-xl border border-slate-700/80 placeholder-slate-500 focus:outline-none focus:border-lime-500/70" />
-              <button
-                type="button"
-                @click="showPassword = !showPassword"
-                class="absolute inset-y-0 right-0 px-3 text-xs font-bold text-slate-400 hover:text-slate-200 cursor-pointer">
-                {{ showPassword ? 'Ẩn' : 'Hiện' }}
-              </button>
-            </div>
-            <p v-if="isDefaultPin" class="text-[11px] text-amber-400/90">
-              Đang dùng mã PIN mặc định (chưa cấu hình VITE_ADMIN_PIN).
-            </p>
-          </div>
-
-          <button
-            type="submit"
-            :disabled="passwordInput.length !== 6"
-            class="w-full py-3 rounded-xl bg-gradient-to-r from-lime-400 to-emerald-500 text-slate-950 font-extrabold text-sm hover:opacity-95 active:scale-[0.99] transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed">
-            Đăng nhập Admin
-          </button>
-        </form>
+        <AdminPinPad
+          :error="loginError"
+          :error-key="loginErrorKey"
+          :show-default-hint="isDefaultPin"
+          @submit="handleLogin"
+          @clear-error="loginError = ''" />
 
         <div class="pt-2 border-t border-slate-800 text-center">
           <button
