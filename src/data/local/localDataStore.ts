@@ -170,7 +170,11 @@ const matches: MatchRepository = {
 const tournaments: TournamentRepository = {
   async getAll() {
     const list = read<Tournament[]>(LOCAL_STORAGE_TOURNAMENTS_KEY, [])
-    return [...list].sort((a, b) => b.held_date.localeCompare(a.held_date))
+    return [...list].sort(
+      (a, b) =>
+        (b.held_date ?? '').localeCompare(a.held_date ?? '') ||
+        (b.created_at ?? '').localeCompare(a.created_at ?? ''),
+    )
   },
 
   async create(tournament) {

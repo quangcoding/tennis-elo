@@ -74,23 +74,36 @@ begin
   end if;
 end $$;
 
--- 6. Tournaments table (past tournament history managed in Admin)
+-- 6. Tournaments table (past tournament history managed in Admin; all fields except _id are nullable)
 create table if not exists public.tournaments (
   _id text primary key,
-  name text not null,
-  held_date date not null,
-  location text not null default '',
-  type text not null check (type in ('singles', 'doubles')),
-  first_place_ids jsonb not null default '[]'::jsonb,
-  first_place_names jsonb not null default '[]'::jsonb,
-  second_place_ids jsonb not null default '[]'::jsonb,
-  second_place_names jsonb not null default '[]'::jsonb,
-  third_place_ids jsonb not null default '[]'::jsonb,
-  third_place_names jsonb not null default '[]'::jsonb,
+  name text,
+  held_date date,
+  location text,
+  type text check (type is null or type in ('singles', 'doubles')),
+  first_place_ids jsonb default '[]'::jsonb,
+  first_place_names jsonb default '[]'::jsonb,
+  second_place_ids jsonb default '[]'::jsonb,
+  second_place_names jsonb default '[]'::jsonb,
+  third_place_ids jsonb default '[]'::jsonb,
+  third_place_names jsonb default '[]'::jsonb,
   mvp_id text references public.players(_id) on delete set null,
   mvp_name text,
-  created_at timestamptz not null default now()
+  created_at timestamptz default now()
 );
+
+alter table public.tournaments
+  alter column name drop not null,
+  alter column held_date drop not null,
+  alter column location drop not null,
+  alter column type drop not null,
+  alter column first_place_ids drop not null,
+  alter column first_place_names drop not null,
+  alter column second_place_ids drop not null,
+  alter column second_place_names drop not null,
+  alter column third_place_ids drop not null,
+  alter column third_place_names drop not null,
+  alter column created_at drop not null;
 
 create index if not exists tournaments_held_date_idx on public.tournaments (held_date desc);
 create index if not exists tournaments_mvp_id_idx on public.tournaments (mvp_id);

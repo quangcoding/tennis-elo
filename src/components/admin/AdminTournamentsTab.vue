@@ -10,25 +10,25 @@ const props = defineProps<{
   isSaving: boolean
   deletingId: string | null
   onCreate: (input: {
-    name: string
-    held_date: string
-    location: string
-    type: TournamentType
-    first_place_ids: string[]
-    second_place_ids: string[]
-    third_place_ids: string[]
-    mvp_id: string | null
+    name?: string | null
+    held_date?: string | null
+    location?: string | null
+    type?: TournamentType | null
+    first_place_ids?: string[] | null
+    second_place_ids?: string[] | null
+    third_place_ids?: string[] | null
+    mvp_id?: string | null
   }) => Promise<ActionResult<Tournament>>
   onUpdate: (input: {
     _id: string
-    name: string
-    held_date: string
-    location: string
-    type: TournamentType
-    first_place_ids: string[]
-    second_place_ids: string[]
-    third_place_ids: string[]
-    mvp_id: string | null
+    name?: string | null
+    held_date?: string | null
+    location?: string | null
+    type?: TournamentType | null
+    first_place_ids?: string[] | null
+    second_place_ids?: string[] | null
+    third_place_ids?: string[] | null
+    mvp_id?: string | null
   }) => Promise<ActionResult<Tournament>>
   onDelete: (id: string) => Promise<ActionResult>
   onNotify: (message: string, type?: 'success' | 'error') => void
@@ -45,14 +45,14 @@ const form = ref({
   name: '',
   held_date: toLocalDateString(),
   location: '',
-  type: 'doubles' as TournamentType,
+  type: 'doubles' as TournamentType | null,
   first_place_ids: [] as string[],
   second_place_ids: [] as string[],
   third_place_ids: [] as string[],
   mvp_id: null as string | null,
 })
 
-const requiredCount = computed(() => (form.value.type === 'singles' ? 1 : 2))
+const maxCount = computed(() => (form.value.type === 'singles' ? 1 : 2))
 
 const sortedPlayers = computed(() =>
   [...props.players].sort((a, b) => a.name.localeCompare(b.name, 'vi')),
@@ -82,8 +82,8 @@ const filteredTournaments = computed(() => {
       if (typeFilter.value !== 'all' && t.type !== typeFilter.value) return false
       if (!q) return true
       const haystack = [
-        t.name,
-        t.location,
+        t.name ?? '',
+        t.location ?? '',
         ...(t.first_place_names ?? []),
         ...(t.second_place_names ?? []),
         ...(t.third_place_names ?? []),
@@ -93,7 +93,11 @@ const filteredTournaments = computed(() => {
         .toLowerCase()
       return haystack.includes(q)
     })
-    .sort((a, b) => b.held_date.localeCompare(a.held_date))
+    .sort(
+      (a, b) =>
+        (b.held_date ?? '').localeCompare(a.held_date ?? '') ||
+        (b.created_at ?? '').localeCompare(a.created_at ?? ''),
+    )
 })
 
 const togglePodiumPlayer = (
@@ -106,7 +110,7 @@ const togglePodiumPlayer = (
     list.splice(idx, 1)
     return
   }
-  if (list.length < requiredCount.value) {
+  if (list.length < maxCount.value) {
     list.push(playerId)
   }
 }
@@ -145,10 +149,10 @@ const openEditModal = (t: Tournament) => {
   formError.value = ''
   form.value = {
     _id: t._id,
-    name: t.name,
-    held_date: t.held_date,
-    location: t.location,
-    type: t.type,
+    name: t.name ?? '',
+    held_date: t.held_date ?? '',
+    location: t.location ?? '',
+    type: t.type ?? null,
     first_place_ids: [...(t.first_place_ids ?? [])],
     second_place_ids: [...(t.second_place_ids ?? [])],
     third_place_ids: [...(t.third_place_ids ?? [])],
@@ -173,7 +177,7 @@ const handleSubmit = async () => {
       return
     }
     if (!data) return
-    props.onNotify(`Đã cập nhật giải đấu "${data.name}"!`)
+    props.onNotify(`Đã cập nhật giải đấu "${data.name || 'chưa đặt tên'}"!`)
     showModal.value = false
   } else {
     const { data, error } = await props.onCreate({
@@ -191,21 +195,22 @@ const handleSubmit = async () => {
       return
     }
     if (!data) return
-    props.onNotify(`Đã thêm giải đấu "${data.name}"!`)
+    props.onNotify(`Đã thêm giải đấu "${data.name || 'chưa đặt tên'}"!`)
     showModal.value = false
   }
 }
 
 const handleDelete = async (t: Tournament) => {
   if (props.deletingId !== null || props.isSaving) return
-  if (!confirm(`Bạn có chắc chắn muốn xóa giải đấu "${t.name}"?`)) return
+  const label = t.name || 'chưa đặt tên'
+  if (!confirm(`Bạn có chắc chắn muốn xóa giải đấu "${label}"?`)) return
 
   const { deleted, error } = await props.onDelete(t._id)
   if (error) {
     props.onNotify(error, 'error')
     return
   }
-  if (deleted) props.onNotify(`Đã xóa giải đấu "${t.name}"!`)
+  if (deleted) props.onNotify(`Đã xóa giải đấu "${label}"!`)
 }
 </script>
 
@@ -290,14 +295,15 @@ const handleDelete = async (t: Tournament) => {
               :key="t._id"
               class="hover:bg-slate-800/35 transition-colors align-top">
               <td class="py-3.5 px-4">
-                <p class="font-bold text-slate-100">{{ t.name }}</p>
-                <p class="text-xs text-slate-400 mt-0.5">{{ t.location }}</p>
+                <p class="font-bold text-slate-100">{{ t.name || 'Chưa đặt tên' }}</p>
+                <p class="text-xs text-slate-400 mt-0.5">{{ t.location || '—' }}</p>
               </td>
               <td class="py-3.5 px-4 text-xs font-mono text-slate-300 whitespace-nowrap">
-                {{ formatDate(t.held_date) }}
+                {{ t.held_date ? formatDate(t.held_date) : '—' }}
               </td>
               <td class="py-3.5 px-4 text-center">
                 <span
+                  v-if="t.type"
                   class="px-2.5 py-0.5 rounded-full text-[11px] font-bold border"
                   :class="
                     t.type === 'doubles'
@@ -306,6 +312,7 @@ const handleDelete = async (t: Tournament) => {
                   ">
                   {{ t.type === 'doubles' ? 'Đánh đôi' : 'Đánh đơn' }}
                 </span>
+                <span v-else class="text-slate-500 text-xs">—</span>
               </td>
               <td class="py-3.5 px-4 space-y-1 text-xs">
                 <p>
@@ -385,12 +392,13 @@ const handleDelete = async (t: Tournament) => {
         class="bg-slate-900/90 border border-slate-800 rounded-2xl p-4 space-y-3">
         <div class="flex items-start justify-between gap-2">
           <div class="min-w-0">
-            <p class="font-bold text-slate-100">{{ t.name }}</p>
+            <p class="font-bold text-slate-100">{{ t.name || 'Chưa đặt tên' }}</p>
             <p class="text-xs text-slate-400 mt-0.5">
-              {{ formatDate(t.held_date) }} · {{ t.location }}
+              {{ t.held_date ? formatDate(t.held_date) : '—' }} · {{ t.location || '—' }}
             </p>
           </div>
           <span
+            v-if="t.type"
             class="px-2.5 py-0.5 rounded-full text-[11px] font-bold border shrink-0"
             :class="
               t.type === 'doubles'
@@ -528,42 +536,56 @@ const handleDelete = async (t: Tournament) => {
           <!-- Tournament Type -->
           <div class="space-y-1.5">
             <label class="block text-xs uppercase font-bold text-slate-400 tracking-wider"
-              >Loại giải</label
+              >Loại giải (tùy chọn)</label
             >
-            <div class="grid grid-cols-2 gap-2">
+            <div class="grid grid-cols-3 gap-2">
+              <button
+                type="button"
+                @click="form.type = null"
+                class="py-2.5 px-2 rounded-xl border text-xs sm:text-sm font-bold transition-all cursor-pointer"
+                :class="
+                  form.type === null
+                    ? 'bg-slate-700/60 border-slate-500 text-slate-100'
+                    : 'bg-slate-950 border-slate-700/80 text-slate-400 hover:text-slate-200'
+                ">
+                Không rõ
+              </button>
               <button
                 type="button"
                 @click="form.type = 'singles'"
-                class="py-2.5 px-3 rounded-xl border text-sm font-bold transition-all cursor-pointer"
+                class="py-2.5 px-2 rounded-xl border text-xs sm:text-sm font-bold transition-all cursor-pointer"
                 :class="
                   form.type === 'singles'
                     ? 'bg-lime-500/20 border-lime-500/60 text-lime-300'
                     : 'bg-slate-950 border-slate-700/80 text-slate-400 hover:text-slate-200'
                 ">
-                Đánh đơn (1 người/giải)
+                Đánh đơn (≤1)
               </button>
               <button
                 type="button"
                 @click="form.type = 'doubles'"
-                class="py-2.5 px-3 rounded-xl border text-sm font-bold transition-all cursor-pointer"
+                class="py-2.5 px-2 rounded-xl border text-xs sm:text-sm font-bold transition-all cursor-pointer"
                 :class="
                   form.type === 'doubles'
                     ? 'bg-cyan-500/20 border-cyan-500/60 text-cyan-300'
                     : 'bg-slate-950 border-slate-700/80 text-slate-400 hover:text-slate-200'
                 ">
-                Đánh đôi (2 người/giải)
+                Đánh đôi (≤2)
               </button>
             </div>
+            <p class="text-[11px] text-slate-400">
+              Tất cả các mục đều có thể bỏ trống. Giải đôi có thể chọn 1 người nếu đồng đội ngoài hệ thống.
+            </p>
           </div>
 
           <!-- 1st Place -->
           <div class="space-y-2 p-3.5 rounded-xl bg-slate-950/60 border border-amber-500/20">
             <div class="flex items-center justify-between">
               <label class="text-xs uppercase font-bold text-amber-300 tracking-wider">
-                🥇 Giải nhất (chọn {{ requiredCount }} người)
+                🥇 Giải nhất (tối đa {{ maxCount }} người)
               </label>
               <span class="text-xs text-slate-400">
-                {{ form.first_place_ids.length }}/{{ requiredCount }}
+                {{ form.first_place_ids.length }}/{{ maxCount }}
               </span>
             </div>
             <div class="flex flex-wrap gap-1.5">
@@ -591,10 +613,10 @@ const handleDelete = async (t: Tournament) => {
           <div class="space-y-2 p-3.5 rounded-xl bg-slate-950/60 border border-slate-700/60">
             <div class="flex items-center justify-between">
               <label class="text-xs uppercase font-bold text-slate-200 tracking-wider">
-                🥈 Giải nhì (chọn {{ requiredCount }} người)
+                🥈 Giải nhì (tối đa {{ maxCount }} người)
               </label>
               <span class="text-xs text-slate-400">
-                {{ form.second_place_ids.length }}/{{ requiredCount }}
+                {{ form.second_place_ids.length }}/{{ maxCount }}
               </span>
             </div>
             <div class="flex flex-wrap gap-1.5">
@@ -622,10 +644,10 @@ const handleDelete = async (t: Tournament) => {
           <div class="space-y-2 p-3.5 rounded-xl bg-slate-950/60 border border-orange-500/20">
             <div class="flex items-center justify-between">
               <label class="text-xs uppercase font-bold text-orange-300 tracking-wider">
-                🥉 Giải ba (chọn {{ requiredCount }} người)
+                🥉 Giải ba (tối đa {{ maxCount }} người)
               </label>
               <span class="text-xs text-slate-400">
-                {{ form.third_place_ids.length }}/{{ requiredCount }}
+                {{ form.third_place_ids.length }}/{{ maxCount }}
               </span>
             </div>
             <div class="flex flex-wrap gap-1.5">
@@ -649,15 +671,15 @@ const handleDelete = async (t: Tournament) => {
             </p>
           </div>
 
-          <!-- Tournament MVP (1 player from players table) -->
+          <!-- Tournament MVP (optional, 1 player from players table) -->
           <div class="space-y-1.5">
             <label class="block text-xs uppercase font-bold text-amber-400 tracking-wider">
-              ⭐ Tournament MVP (1 người)
+              ⭐ Tournament MVP (tùy chọn)
             </label>
             <select
               v-model="form.mvp_id"
               class="w-full bg-slate-950 border border-slate-700/80 text-sm font-semibold text-slate-100 px-3.5 py-2.5 rounded-xl focus:outline-none focus:border-lime-500/70">
-              <option :value="null">-- Chọn tuyển thủ MVP --</option>
+              <option :value="null">-- Không chọn --</option>
               <option v-for="p in sortedPlayers" :key="`mvp-${p._id}`" :value="p._id">
                 {{ p.name }}
               </option>

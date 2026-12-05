@@ -400,9 +400,9 @@ type TournamentAwardKind = 'first' | 'second' | 'third' | 'mvp'
 interface PlayerTournamentAchievement {
   tournamentId: string
   name: string
-  heldDate: string
+  heldDate: string | null
   location: string
-  type: 'singles' | 'doubles'
+  type: 'singles' | 'doubles' | null
   awards: TournamentAwardKind[]
   partnerName: string | null
 }
@@ -421,7 +421,11 @@ const playerAchievements = computed<PlayerTournamentAchievement[]>(() => {
   const playerId = activePlayer.value._id
   const result: PlayerTournamentAchievement[] = []
 
-  const sorted = [...tournaments.value].sort((a, b) => b.held_date.localeCompare(a.held_date))
+  const sorted = [...tournaments.value].sort(
+    (a, b) =>
+      (b.held_date ?? '').localeCompare(a.held_date ?? '') ||
+      (b.created_at ?? '').localeCompare(a.created_at ?? ''),
+  )
   for (const t of sorted) {
     const awards: TournamentAwardKind[] = []
     let partnerName: string | null = null
@@ -451,10 +455,10 @@ const playerAchievements = computed<PlayerTournamentAchievement[]>(() => {
     if (awards.length > 0) {
       result.push({
         tournamentId: t._id,
-        name: t.name,
-        heldDate: t.held_date,
-        location: t.location,
-        type: t.type,
+        name: t.name?.trim() || 'Giải đấu',
+        heldDate: t.held_date ?? null,
+        location: t.location?.trim() || '',
+        type: t.type ?? null,
         awards,
         partnerName,
       })
@@ -1693,6 +1697,7 @@ const svgAreaPath = computed(() => {
                       <div class="flex items-center gap-1.5 min-w-0">
                         <p class="text-xs font-bold text-slate-100 truncate">{{ item.name }}</p>
                         <span
+                          v-if="item.type"
                           class="px-1.5 py-px rounded text-[10px] font-bold shrink-0"
                           :class="
                             item.type === 'doubles'
@@ -1714,7 +1719,7 @@ const svgAreaPath = computed(() => {
                       </p>
                     </div>
                   </div>
-                  <span class="font-mono text-[11px] text-slate-400 shrink-0">
+                  <span v-if="item.heldDate" class="font-mono text-[11px] text-slate-400 shrink-0">
                     {{ formatDate(item.heldDate) }}
                   </span>
                 </div>

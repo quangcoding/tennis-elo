@@ -182,7 +182,8 @@ const tournaments: TournamentRepository = {
     const { data, error } = await supabase
       .from('tournaments')
       .select('*')
-      .order('held_date', { ascending: false })
+      .order('held_date', { ascending: false, nullsFirst: false })
+      .order('created_at', { ascending: false, nullsFirst: false })
     if (error) throw error
     return (data ?? []) as Tournament[]
   },

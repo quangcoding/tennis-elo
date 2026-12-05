@@ -64,19 +64,19 @@ export type TournamentType = 'singles' | 'doubles'
 
 export interface Tournament {
   _id: string
-  name: string
-  held_date: string
-  location: string
-  type: TournamentType
-  first_place_ids: string[]
-  first_place_names: string[]
-  second_place_ids: string[]
-  second_place_names: string[]
-  third_place_ids: string[]
-  third_place_names: string[]
+  name: string | null
+  held_date: string | null
+  location: string | null
+  type: TournamentType | null
+  first_place_ids: string[] | null
+  first_place_names: string[] | null
+  second_place_ids: string[] | null
+  second_place_names: string[] | null
+  third_place_ids: string[] | null
+  third_place_names: string[] | null
   mvp_id: string | null
   mvp_name: string | null
-  created_at: string
+  created_at: string | null
 }
 
 /** One player's result within a batch session, derived from that day's recorded matches. */

@@ -905,38 +905,38 @@ export function useAdminManager() {
   }
 
   // --- Tournaments CRUD ---
-  const validateTournamentInput = (input: {
-    name: string
-    held_date: string
-    location: string
-    type: TournamentType
-    first_place_ids: string[]
-    second_place_ids: string[]
-    third_place_ids: string[]
-    mvp_id: string | null
-  }): string | null => {
-    if (!input.name.trim()) return 'Vui lòng nhập tên giải đấu.'
-    if (!input.held_date) return 'Vui lòng chọn thời gian tổ chức.'
-    if (!input.location.trim()) return 'Vui lòng nhập địa điểm tổ chức.'
+  const sortTournaments = (list: Tournament[]) =>
+    [...list].sort(
+      (a, b) =>
+        (b.held_date ?? '').localeCompare(a.held_date ?? '') ||
+        (b.created_at ?? '').localeCompare(a.created_at ?? ''),
+    )
 
-    const requiredCount = input.type === 'singles' ? 1 : 2
+  const validateTournamentInput = (input: {
+    name?: string | null
+    held_date?: string | null
+    location?: string | null
+    type?: TournamentType | null
+    first_place_ids?: string[] | null
+    second_place_ids?: string[] | null
+    third_place_ids?: string[] | null
+    mvp_id?: string | null
+  }): string | null => {
+    const firstIds = input.first_place_ids ?? []
+    const secondIds = input.second_place_ids ?? []
+    const thirdIds = input.third_place_ids ?? []
+    const mvpId = input.mvp_id || null
+
+    const maxCount = input.type === 'singles' ? 1 : 2
     const label = input.type === 'singles' ? '1 người (giải đơn)' : '2 người (giải đôi)'
 
-    if (input.first_place_ids.length !== requiredCount)
-      return `Giải nhất cần chọn đúng ${label}.`
-    if (input.second_place_ids.length !== requiredCount)
-      return `Giải nhì cần chọn đúng ${label}.`
-    if (input.third_place_ids.length !== requiredCount)
-      return `Giải ba cần chọn đúng ${label}.`
-    if (!input.mvp_id) return 'Vui lòng chọn 1 tuyển thủ cho Tournament MVP.'
+    if (firstIds.length > maxCount) return `Giải nhất tối đa ${label}.`
+    if (secondIds.length > maxCount) return `Giải nhì tối đa ${label}.`
+    if (thirdIds.length > maxCount) return `Giải ba tối đa ${label}.`
 
     const playerIds = new Set(players.value.map((p) => p._id))
-    const allPodium = [
-      ...input.first_place_ids,
-      ...input.second_place_ids,
-      ...input.third_place_ids,
-    ]
-    if (!allPodium.every((id) => playerIds.has(id)) || !playerIds.has(input.mvp_id)) {
+    const allPodium = [...firstIds, ...secondIds, ...thirdIds]
+    if (!allPodium.every((id) => playerIds.has(id)) || (mvpId && !playerIds.has(mvpId))) {
       return 'Tất cả tuyển thủ đạt giải và MVP phải có trong bảng players.'
     }
     if (new Set(allPodium).size !== allPodium.length) {
@@ -950,14 +950,14 @@ export function useAdminManager() {
     players.value.find((p) => p._id === id)?.name ?? ''
 
   const createTournament = async (input: {
-    name: string
-    held_date: string
-    location: string
-    type: TournamentType
-    first_place_ids: string[]
-    second_place_ids: string[]
-    third_place_ids: string[]
-    mvp_id: string | null
+    name?: string | null
+    held_date?: string | null
+    location?: string | null
+    type?: TournamentType | null
+    first_place_ids?: string[] | null
+    second_place_ids?: string[] | null
+    third_place_ids?: string[] | null
+    mvp_id?: string | null
   }): Promise<ActionResult<Tournament>> => {
     if (isBusy()) return {}
     isSaving.value = true
@@ -965,33 +965,36 @@ export function useAdminManager() {
       const validationError = validateTournamentInput(input)
       if (validationError) return { error: validationError }
 
+      const firstIds = input.first_place_ids ?? []
+      const secondIds = input.second_place_ids ?? []
+      const thirdIds = input.third_place_ids ?? []
+      const mvpId = input.mvp_id || null
+
       const tournament: Tournament = {
         _id: 'tour_' + Date.now(),
-        name: input.name.trim(),
-        held_date: input.held_date,
-        location: input.location.trim(),
-        type: input.type,
-        first_place_ids: [...input.first_place_ids],
-        first_place_names: input.first_place_ids.map(resolvePlayerName),
-        second_place_ids: [...input.second_place_ids],
-        second_place_names: input.second_place_ids.map(resolvePlayerName),
-        third_place_ids: [...input.third_place_ids],
-        third_place_names: input.third_place_ids.map(resolvePlayerName),
-        mvp_id: input.mvp_id,
-        mvp_name: input.mvp_id ? resolvePlayerName(input.mvp_id) : null,
+        name: input.name?.trim() || null,
+        held_date: input.held_date?.trim() || null,
+        location: input.location?.trim() || null,
+        type: input.type ?? null,
+        first_place_ids: firstIds.length > 0 ? [...firstIds] : null,
+        first_place_names: firstIds.length > 0 ? firstIds.map(resolvePlayerName) : null,
+        second_place_ids: secondIds.length > 0 ? [...secondIds] : null,
+        second_place_names: secondIds.length > 0 ? secondIds.map(resolvePlayerName) : null,
+        third_place_ids: thirdIds.length > 0 ? [...thirdIds] : null,
+        third_place_names: thirdIds.length > 0 ? thirdIds.map(resolvePlayerName) : null,
+        mvp_id: mvpId,
+        mvp_name: mvpId ? resolvePlayerName(mvpId) : null,
         created_at: new Date().toISOString(),
       }
 
       try {
         await store.tournaments.create(tournament)
-        tournaments.value = [tournament, ...tournaments.value].sort((a, b) =>
-          b.held_date.localeCompare(a.held_date),
-        )
+        tournaments.value = sortTournaments([tournament, ...tournaments.value])
         return { data: tournament }
       } catch (err) {
         console.error('Admin: lưu giải đấu thất bại.', err)
         await loadAll()
-        return { error: 'Lưu giải đấu thất bại. Hãy chắc chắn đã chạy migration tạo bảng tournaments.' }
+        return { error: 'Lưu giải đấu thất bại. Hãy chắc chắn đã chạy migration mới nhất cho bảng tournaments.' }
       }
     } finally {
       isSaving.value = false
@@ -1000,14 +1003,14 @@ export function useAdminManager() {
 
   const updateTournament = async (input: {
     _id: string
-    name: string
-    held_date: string
-    location: string
-    type: TournamentType
-    first_place_ids: string[]
-    second_place_ids: string[]
-    third_place_ids: string[]
-    mvp_id: string | null
+    name?: string | null
+    held_date?: string | null
+    location?: string | null
+    type?: TournamentType | null
+    first_place_ids?: string[] | null
+    second_place_ids?: string[] | null
+    third_place_ids?: string[] | null
+    mvp_id?: string | null
   }): Promise<ActionResult<Tournament>> => {
     if (isBusy()) return {}
     isSaving.value = true
@@ -1018,27 +1021,32 @@ export function useAdminManager() {
       const validationError = validateTournamentInput(input)
       if (validationError) return { error: validationError }
 
+      const firstIds = input.first_place_ids ?? []
+      const secondIds = input.second_place_ids ?? []
+      const thirdIds = input.third_place_ids ?? []
+      const mvpId = input.mvp_id || null
+
       const updated: Tournament = {
         ...existing,
-        name: input.name.trim(),
-        held_date: input.held_date,
-        location: input.location.trim(),
-        type: input.type,
-        first_place_ids: [...input.first_place_ids],
-        first_place_names: input.first_place_ids.map(resolvePlayerName),
-        second_place_ids: [...input.second_place_ids],
-        second_place_names: input.second_place_ids.map(resolvePlayerName),
-        third_place_ids: [...input.third_place_ids],
-        third_place_names: input.third_place_ids.map(resolvePlayerName),
-        mvp_id: input.mvp_id,
-        mvp_name: input.mvp_id ? resolvePlayerName(input.mvp_id) : null,
+        name: input.name?.trim() || null,
+        held_date: input.held_date?.trim() || null,
+        location: input.location?.trim() || null,
+        type: input.type ?? null,
+        first_place_ids: firstIds.length > 0 ? [...firstIds] : null,
+        first_place_names: firstIds.length > 0 ? firstIds.map(resolvePlayerName) : null,
+        second_place_ids: secondIds.length > 0 ? [...secondIds] : null,
+        second_place_names: secondIds.length > 0 ? secondIds.map(resolvePlayerName) : null,
+        third_place_ids: thirdIds.length > 0 ? [...thirdIds] : null,
+        third_place_names: thirdIds.length > 0 ? thirdIds.map(resolvePlayerName) : null,
+        mvp_id: mvpId,
+        mvp_name: mvpId ? resolvePlayerName(mvpId) : null,
       }
 
       try {
         await store.tournaments.update(updated)
-        tournaments.value = tournaments.value
-          .map((t) => (t._id === updated._id ? updated : t))
-          .sort((a, b) => b.held_date.localeCompare(a.held_date))
+        tournaments.value = sortTournaments(
+          tournaments.value.map((t) => (t._id === updated._id ? updated : t)),
+        )
         return { data: updated }
       } catch (err) {
         console.error('Admin: cập nhật giải đấu thất bại.', err)
