@@ -22,12 +22,12 @@ import {
   formatDate,
   getQuarter,
   localDateToIso,
-  parseLocalDate,
   shiftMonth,
   toLocalDateString,
   toLocalMonthString,
 } from '@/services/format'
 import { useDataStore } from '@/data/provider'
+import { t } from '@/i18n'
 
 export type LeaderboardTab = 'leaderboard' | 'monthly_gain' | 'matches'
 export type FilterGroup = 'all' | 'high' | 'mid' | 'low'
@@ -211,7 +211,7 @@ export function useLeaderboard() {
         }
       }
       await init()
-      return { error: 'Lưu dữ liệu thất bại, vui lòng thử lại.' }
+      return { error: t('errors.saveFailed') }
     }
 
     players.value = nextPlayers
@@ -264,11 +264,11 @@ export function useLeaderboard() {
     })
 
     if (!entries.some((e) => e.games_played > 0)) {
-      matchUpdateError.value = 'Chưa có trận nào được ghi nhận trong ngày này.'
+      matchUpdateError.value = t('errors.noMatchesOnDay')
       return { error: matchUpdateError.value }
     }
 
-    if (!confirm(`Bạn có chắc muốn cập nhật Elo cho ngày ${matchDate.value} không?`)) {
+    if (!confirm(t('errors.confirmUpdateDayElo', { date: matchDate.value }))) {
       return {}
     }
 
@@ -292,21 +292,21 @@ export function useLeaderboard() {
   ): Promise<{ success?: MatchSuccess; error?: string }> => {
     if (matchSubmitLoading.value) return {}
     if (winnerIds.length === 0 || loserIds.length === 0) {
-      return { error: 'Vui lòng chọn ít nhất 1 người thắng và 1 người thua.' }
+      return { error: t('errors.minOneWinnerLoser') }
     }
     if (winnerIds.length !== loserIds.length) {
       return {
-        error: `Số người mỗi đội phải bằng nhau (hiện tại: ${winnerIds.length} thắng vs ${loserIds.length} thua).`,
+        error: t('errors.equalTeamSize', { winners: winnerIds.length, losers: loserIds.length }),
       }
     }
     if (winnerIds.some((id) => loserIds.includes(id))) {
-      return { error: 'Cùng 1 người không thể vừa thắng vừa thua.' }
+      return { error: t('errors.samePlayerBothSides') }
     }
     const allFound = [...winnerIds, ...loserIds].every(
       (id) => isGuestId(id) || players.value.some((p) => p._id === id),
     )
     if (!allFound) {
-      return { error: 'Không tìm thấy thông tin tay vợt.' }
+      return { error: t('errors.playerNotFound') }
     }
 
     matchSubmitLoading.value = true
@@ -329,7 +329,7 @@ export function useLeaderboard() {
             _id: 'session_' + Date.now(),
             date: localDateToIso(date),
             quarter: getQuarter(date),
-            note: `Buổi chơi ${parseLocalDate(date).toLocaleDateString('vi-VN')}`,
+            note: t('errors.defaultSessionNote', { date: formatDate(date) }),
             changes: [],
             season_id: matchSeasonId.value,
           }
@@ -399,7 +399,7 @@ export function useLeaderboard() {
           }
         }
         await init()
-        return { error: 'Lưu dữ liệu thất bại, vui lòng thử lại.' }
+        return { error: t('errors.saveFailed') }
       }
 
       players.value = nextPlayers
@@ -425,9 +425,9 @@ export function useLeaderboard() {
     if (cancellingMatchId.value !== null || matchUpdateLoading.value) return {}
 
     const match = matches.value.find((m) => m.id === matchId)
-    if (!match) return { error: 'Không tìm thấy trận đấu.' }
+    if (!match) return { error: t('errors.matchNotFound') }
 
-    if (!confirm('Bạn có chắc muốn hủy bỏ trận đấu này? Điểm Elo đã cộng/trừ sẽ được hoàn tác.')) {
+    if (!confirm(t('errors.confirmCancelMatch'))) {
       return {}
     }
 
@@ -515,7 +515,7 @@ export function useLeaderboard() {
           }
         }
         await init()
-        return { error: 'Hủy trận đấu thất bại, vui lòng thử lại.' }
+        return { error: t('errors.cancelMatchFailed') }
       }
 
       players.value = nextPlayers
@@ -631,12 +631,12 @@ export function useLeaderboard() {
 
   const submitBatchUpdate = async () => {
     if (batchSubmitLoading.value) return
-    if (!confirm('Bạn có chắc muốn lưu cho ngày ' + batchDate.value + ' không?')) return
+    if (!confirm(t('errors.confirmSaveBatch', { date: batchDate.value }))) return
     batchError.value = ''
 
     const hasAnyEntry = batchEntries.value.some((e) => e.offline || e.games_played > 0)
     if (!hasAnyEntry) {
-      batchError.value = 'Vui lòng có ít nhất 1 người chơi (hoặc đánh dấu offline).'
+      batchError.value = t('errors.minOneBatchEntry')
       return
     }
 
@@ -668,7 +668,7 @@ export function useLeaderboard() {
   ): Promise<{ player?: Player; error?: string }> => {
     if (avatarUpdating.value) return {}
     const existing = players.value.find((p) => p._id === playerId)
-    if (!existing) return { error: 'Không tìm thấy tuyển thủ.' }
+    if (!existing) return { error: t('errors.playerNotFoundShort') }
 
     avatarUpdating.value = true
     try {
@@ -679,7 +679,7 @@ export function useLeaderboard() {
       return { player: updated }
     } catch (err) {
       console.error('Cập nhật ảnh đại diện thất bại.', err)
-      return { error: 'Lưu ảnh đại diện thất bại. Hãy chắc chắn đã chạy migration thêm cột avatar_url.' }
+      return { error: t('errors.avatarSaveFailed') }
     } finally {
       avatarUpdating.value = false
     }
@@ -692,15 +692,15 @@ export function useLeaderboard() {
   ): Promise<{ player?: Player; error?: string }> => {
     if (profileUpdating.value) return {}
     const existing = players.value.find((p) => p._id === playerId)
-    if (!existing) return { error: 'Không tìm thấy tuyển thủ.' }
+    if (!existing) return { error: t('errors.playerNotFoundShort') }
 
     const trimmedName = input.name.trim()
-    if (!trimmedName) return { error: 'Vui lòng nhập tên tuyển thủ.' }
+    if (!trimmedName) return { error: t('errors.enterPlayerName') }
 
     const duplicate = players.value.some(
       (p) => p._id !== playerId && p.name.toLowerCase() === trimmedName.toLowerCase(),
     )
-    if (duplicate) return { error: 'Tên tuyển thủ đã tồn tại trong danh sách.' }
+    if (duplicate) return { error: t('errors.duplicatePlayerName') }
 
     const strengths = input.strengths?.trim() || null
     const play_style = input.play_style?.trim() || null
@@ -720,7 +720,7 @@ export function useLeaderboard() {
     } catch (err) {
       console.error('Cập nhật hồ sơ tay vợt thất bại.', err)
       return {
-        error: 'Lưu hồ sơ thất bại. Hãy chắc chắn đã chạy migration thêm cột tiểu sử (strengths, play_style).',
+        error: t('errors.profileSaveFailed'),
       }
     } finally {
       profileUpdating.value = false

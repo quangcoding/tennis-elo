@@ -3,9 +3,12 @@ import { ref, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import type { Player } from '@/domain/types'
 import PlayerAvatar from '@/components/PlayerAvatar.vue'
+import LanguageSwitcher from '@/components/LanguageSwitcher.vue'
 import { usePlayersManager } from '@/composables/usePlayersManager'
+import { useI18n } from '@/i18n'
 
 const router = useRouter()
+const { t } = useI18n()
 
 // Player data + CRUD come from the composable (storage-agnostic via DI).
 const {
@@ -51,7 +54,7 @@ const handleCreatePlayer = async () => {
     return
   }
   if (!player) return
-  showToast(`Đã thêm thành công tuyển thủ ${player.name}!`)
+  showToast(t('playersView.addedToast', { name: player.name }))
   addForm.value.name = ''
   addForm.value.initial_score = 6.0
   showAddModal.value = false
@@ -77,7 +80,7 @@ const handleUpdatePlayer = async () => {
     return
   }
   if (!player) return
-  showToast(`Đã cập nhật thông tin tuyển thủ ${player.name}!`)
+  showToast(t('playersView.updatedToast', { name: player.name }))
   showEditModal.value = false
 }
 
@@ -88,8 +91,8 @@ const handleDeletePlayer = async (id: string, name: string) => {
 
   const message =
     player.matches_played > 0
-      ? `Tuyển thủ ${name} đã tham gia ${player.matches_played} trận đấu. Việc xóa tuyển thủ sẽ giữ lại tên của họ trong lịch sử các trận đấu đã chơi nhưng họ sẽ không còn xuất hiện trên bảng xếp hạng. Bạn có chắc chắn muốn xóa không?`
-      : `Bạn có chắc chắn muốn xóa tuyển thủ ${name} khỏi danh sách?`
+      ? t('playersView.deleteConfirmWithMatches', { name, matches: player.matches_played })
+      : t('playersView.deleteConfirmNoMatches', { name })
 
   if (confirm(message)) {
     const { deleted, error } = await deletePlayer(id)
@@ -97,7 +100,7 @@ const handleDeletePlayer = async (id: string, name: string) => {
       showToast(error, 'error')
       return
     }
-    if (deleted) showToast(`Đã xóa tuyển thủ ${name}!`)
+    if (deleted) showToast(t('playersView.deletedToast', { name }))
   }
 }
 
@@ -147,16 +150,17 @@ const navigateToHome = (tab: 'leaderboard' | 'matches') => {
           <div class="min-w-0">
             <h1
               class="text-base font-extrabold tracking-tight bg-gradient-to-r from-slate-50 to-slate-200 bg-clip-text text-transparent truncate">
-              Quản lý tuyển thủ
+              {{ t('playersView.title') }}
             </h1>
-            <p class="text-xs text-slate-400 font-medium truncate">Danh sách tay vợt CLB</p>
+            <p class="text-xs text-slate-400 font-medium truncate">{{ t('playersView.subtitle') }}</p>
           </div>
         </div>
 
         <div class="flex items-center space-x-2 shrink-0">
+          <LanguageSwitcher />
           <button @click="router.push('/seasons')"
             class="w-11 h-11 rounded-xl bg-slate-800 hover:bg-slate-700 active:scale-95 text-slate-300 hover:text-slate-100 transition-all border border-slate-700/70 flex items-center justify-center cursor-pointer"
-            title="Quản lý mùa giải" aria-label="Quản lý mùa giải">
+            :title="t('playersView.manageSeasons')" :aria-label="t('playersView.manageSeasons')">
             <svg class="w-5 h-5 stroke-current" fill="none" stroke-width="2.2" viewBox="0 0 24 24">
               <path stroke-linecap="round" stroke-linejoin="round"
                 d="M6.75 3v2.25M17.25 3v2.25M3 18.75V7.5a2.25 2.25 0 012.25-2.25h13.5A2.25 2.25 0 0121 7.5v11.25m-18 0A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75m-18 0v-7.5A2.25 2.25 0 015.25 9h13.5A2.25 2.25 0 0121 11.25v7.5" />
@@ -167,7 +171,7 @@ const navigateToHome = (tab: 'leaderboard' | 'matches') => {
             <svg class="w-4 h-4 stroke-current" fill="none" stroke-width="2.5" viewBox="0 0 24 24">
               <path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15" />
             </svg>
-            <span>Thêm</span>
+            <span>{{ t('common.add') }}</span>
           </button>
         </div>
       </header>
@@ -197,11 +201,11 @@ const navigateToHome = (tab: 'leaderboard' | 'matches') => {
                 <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
               </svg>
             </span>
-            <input v-model="searchQuery" type="text" placeholder="Tìm tuyển thủ..."
+            <input v-model="searchQuery" type="text" :placeholder="t('playersView.searchPlaceholder')"
               class="w-full bg-slate-950/95 text-base text-slate-100 pl-11 pr-11 py-3 rounded-xl border border-slate-700/80 placeholder-slate-500 focus:outline-none focus:border-lime-500/70 transition-colors" />
             <button v-if="searchQuery" @click="searchQuery = ''"
               class="absolute inset-y-0 right-0 flex items-center justify-center w-11 text-slate-400 hover:text-slate-200 cursor-pointer"
-              aria-label="Xóa tìm kiếm">
+              :aria-label="t('common.clearSearch')">
               <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
               </svg>
@@ -209,14 +213,14 @@ const navigateToHome = (tab: 'leaderboard' | 'matches') => {
           </div>
 
           <div class="flex items-center justify-between gap-3">
-            <label class="text-xs uppercase font-bold text-slate-400 tracking-wider shrink-0">Sắp xếp</label>
+            <label class="text-xs uppercase font-bold text-slate-400 tracking-wider shrink-0">{{ t('playersView.sortLabel') }}</label>
             <div class="relative flex-1">
               <select v-model="sortBy"
                 class="w-full bg-slate-950 border border-slate-700/80 text-sm font-bold text-slate-200 px-3.5 py-2.5 min-h-11 rounded-xl appearance-none focus:outline-none focus:border-lime-500/70">
-                <option value="name">Tên (A-Z)</option>
-                <option value="elo_desc">Elo cao nhất</option>
-                <option value="elo_asc">Elo thấp nhất</option>
-                <option value="matches_desc">Số trận nhiều nhất</option>
+                <option value="name">{{ t('playersView.sortName') }}</option>
+                <option value="elo_desc">{{ t('playersView.sortEloDesc') }}</option>
+                <option value="elo_asc">{{ t('playersView.sortEloAsc') }}</option>
+                <option value="matches_desc">{{ t('playersView.sortMatchesDesc') }}</option>
               </select>
             </div>
           </div>
@@ -225,7 +229,7 @@ const navigateToHome = (tab: 'leaderboard' | 'matches') => {
         <!-- Players List -->
         <div class="px-4 pt-1 pb-6 space-y-3">
           <div v-if="filteredPlayers.length === 0" class="text-center py-12 text-slate-400 text-sm">
-            Không tìm thấy tuyển thủ phù hợp
+            {{ t('playersView.empty') }}
           </div>
 
           <div v-for="player in filteredPlayers" :key="player._id"
@@ -241,15 +245,23 @@ const navigateToHome = (tab: 'leaderboard' | 'matches') => {
                 <div class="min-w-0">
                   <h4 class="text-base font-bold text-slate-100 truncate">{{ player.name }}</h4>
                   <p class="text-xs text-slate-400 mt-0.5 font-medium">
-                    {{ player.matches_played }} trận • {{ player.wins }}T - {{ player.losses }}B
+                    {{
+                      t('playersView.statsLine', {
+                        matches: player.matches_played,
+                        wins: player.wins,
+                        losses: player.losses,
+                      })
+                    }}
                   </p>
                   <p class="text-xs text-lime-400 font-semibold mt-0.5">
-                    Tỷ lệ thắng:
                     {{
-                      player.matches_played > 0
-                        ? Math.round((player.wins / player.matches_played) * 100)
-                        : 0
-                    }}%
+                      t('playersView.winRate', {
+                        rate:
+                          player.matches_played > 0
+                            ? Math.round((player.wins / player.matches_played) * 100)
+                            : 0,
+                      })
+                    }}
                   </p>
                 </div>
               </div>
@@ -268,17 +280,17 @@ const navigateToHome = (tab: 'leaderboard' | 'matches') => {
             <div class="flex items-center justify-end gap-2 pt-2 border-t border-slate-800/80">
               <button @click="openEditModal(player)"
                 class="min-h-10 px-3.5 rounded-xl bg-slate-800 hover:bg-slate-700 active:scale-95 text-blue-400 hover:text-blue-300 transition-colors border border-slate-700 flex items-center gap-1.5 text-sm font-bold cursor-pointer"
-                title="Sửa thông tin">
+                :title="t('playersView.editInfo')">
                 <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
                   <path stroke-linecap="round" stroke-linejoin="round"
                     d="M16.862 4.487l1.687-1.688a1.875 1.875 0 112.652 2.652L6.83 20.013a4.5 4.5 0 01-1.897 1.13l-2.685.8.8-2.685a4.5 4.5 0 011.13-1.897L16.863 4.487zm0 0L19.5 7.125" />
                 </svg>
-                <span>Sửa</span>
+                <span>{{ t('common.edit') }}</span>
               </button>
               <button type="button" @click="handleDeletePlayer(player._id, player.name)"
                 :disabled="deletingPlayerId !== null || isSaving"
                 class="min-h-10 px-3.5 rounded-xl bg-slate-800 hover:bg-red-900/40 active:scale-95 text-slate-300 hover:text-red-400 transition-colors border border-slate-700 flex items-center gap-1.5 text-sm font-bold cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed disabled:active:scale-100"
-                title="Xóa tuyển thủ">
+                :title="t('playersView.deletePlayer')">
                 <svg v-if="deletingPlayerId === player._id" class="w-4 h-4 animate-spin" fill="none" viewBox="0 0 24 24">
                   <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
                   <path class="opacity-75" fill="currentColor"
@@ -288,7 +300,7 @@ const navigateToHome = (tab: 'leaderboard' | 'matches') => {
                   <path stroke-linecap="round" stroke-linejoin="round"
                     d="M14.74 9l-.346 9m-4.788 0L9.26 9m9.968-3.21c.342.052.682.107 1.022.166m-1.022-.165L18.16 19.673a2.25 2.25 0 01-2.244 2.077H8.084a2.25 2.25 0 01-2.244-2.077L4.772 5.79m14.456 0a48.108 48.108 0 00-3.478-.397m-12 .562c.34-.059.68-.114 1.022-.165m0 0a48.11 48.11 0 013.478-.397m7.5 0v-.916c0-1.18-.91-2.164-2.09-2.201a51.964 51.964 0 00-3.32 0c-1.18.037-2.09 1.022-2.09 2.201v.916m7.5 0a48.667 48.667 0 00-7.5 0" />
                 </svg>
-                <span>{{ deletingPlayerId === player._id ? 'Đang xóa...' : 'Xóa' }}</span>
+                <span>{{ deletingPlayerId === player._id ? t('common.deleting') : t('common.delete') }}</span>
               </button>
             </div>
           </div>
@@ -306,13 +318,13 @@ const navigateToHome = (tab: 'leaderboard' | 'matches') => {
             <path stroke-linecap="round" stroke-linejoin="round"
               d="M12 15v5m-3 0h6M21 8a3 3 0 00-3-3H6a3 3 0 00-3 3v2a3 3 0 003 3h12a3 3 0 003-3V8z" />
           </svg>
-          <span class="text-xs font-bold tracking-wide">Hạng</span>
+          <span class="text-xs font-bold tracking-wide">{{ t('nav.rank') }}</span>
         </button>
 
         <!-- Plus Action Button (FAB) -> Opens Add Player Modal on this screen -->
         <button @click="showAddModal = true"
           class="w-14 h-14 rounded-full bg-gradient-to-tr from-lime-400 to-emerald-500 text-slate-950 flex items-center justify-center shadow-xl shadow-lime-500/25 -translate-y-4 hover:scale-105 active:scale-95 transition-all focus:outline-none cursor-pointer"
-          aria-label="Thêm tuyển thủ mới">
+          :aria-label="t('playersView.addNewTitle')">
           <svg class="w-7 h-7 stroke-current" fill="none" stroke-width="3" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15" />
           </svg>
@@ -326,7 +338,7 @@ const navigateToHome = (tab: 'leaderboard' | 'matches') => {
             <path stroke-linecap="round" stroke-linejoin="round"
               d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2" />
           </svg>
-          <span class="text-xs font-bold tracking-wide">Trận đấu</span>
+          <span class="text-xs font-bold tracking-wide">{{ t('nav.matches') }}</span>
         </button>
       </nav>
 
@@ -341,10 +353,10 @@ const navigateToHome = (tab: 'leaderboard' | 'matches') => {
 
           <!-- Sheet Header -->
           <div class="px-5 pb-3 flex justify-between items-center shrink-0">
-            <h2 class="text-lg font-extrabold text-slate-100">Thêm tuyển thủ mới</h2>
+            <h2 class="text-lg font-extrabold text-slate-100">{{ t('playersView.addNewTitle') }}</h2>
             <button type="button" @click="!isSaving && (showAddModal = false)" :disabled="isSaving"
               class="w-10 h-10 rounded-full bg-slate-800 text-slate-300 hover:text-slate-100 flex items-center justify-center cursor-pointer active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed"
-              aria-label="Đóng">
+              :aria-label="t('common.close')">
               <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
               </svg>
@@ -361,17 +373,17 @@ const navigateToHome = (tab: 'leaderboard' | 'matches') => {
 
             <!-- Player Name -->
             <div class="space-y-1.5">
-              <label class="block text-xs uppercase font-bold text-slate-400 tracking-wider">Họ và tên</label>
-              <input v-model="addForm.name" type="text" placeholder="Ví dụ: Nguyễn Văn A"
+              <label class="block text-xs uppercase font-bold text-slate-400 tracking-wider">{{ t('playersView.fullName') }}</label>
+              <input v-model="addForm.name" type="text" :placeholder="t('playersView.fullNamePlaceholder')"
                 class="w-full bg-slate-950 text-base text-slate-100 px-3.5 py-3 rounded-xl border border-slate-700/80 placeholder-slate-500 focus:outline-none focus:border-lime-500/70" />
             </div>
 
             <!-- Initial score / Elo -->
             <div class="space-y-1.5">
-              <label class="block text-xs uppercase font-bold text-slate-400 tracking-wider">Điểm Elo ban đầu</label>
+              <label class="block text-xs uppercase font-bold text-slate-400 tracking-wider">{{ t('playersView.initialElo') }}</label>
               <input v-model.number="addForm.initial_score" type="number" step="0.1" placeholder="6.0"
                 class="w-full bg-slate-950 text-base text-slate-100 px-3.5 py-3 rounded-xl border border-slate-700/80 placeholder-slate-500 focus:outline-none focus:border-lime-500/70" />
-              <p class="text-xs text-slate-400">Mức điểm mặc định thường là 6.0 cho thành viên mới.</p>
+              <p class="text-xs text-slate-400">{{ t('playersView.initialEloHint') }}</p>
             </div>
 
             <button type="button" @click="handleCreatePlayer" :disabled="isSaving"
@@ -381,7 +393,7 @@ const navigateToHome = (tab: 'leaderboard' | 'matches') => {
                 <path class="opacity-75" fill="currentColor"
                   d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"></path>
               </svg>
-              <span>{{ isSaving ? 'Đang thêm...' : 'Thêm tuyển thủ' }}</span>
+              <span>{{ isSaving ? t('playersView.adding') : t('playersView.addButton') }}</span>
             </button>
           </div>
         </div>
@@ -401,10 +413,10 @@ const navigateToHome = (tab: 'leaderboard' | 'matches') => {
 
           <!-- Sheet Header -->
           <div class="px-5 pb-3 flex justify-between items-center shrink-0">
-            <h2 class="text-lg font-extrabold text-slate-100">Sửa thông tin tuyển thủ</h2>
+            <h2 class="text-lg font-extrabold text-slate-100">{{ t('playersView.editTitle') }}</h2>
             <button type="button" @click="!isSaving && (showEditModal = false)" :disabled="isSaving"
               class="w-10 h-10 rounded-full bg-slate-800 text-slate-300 hover:text-slate-100 flex items-center justify-center cursor-pointer active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed"
-              aria-label="Đóng">
+              :aria-label="t('common.close')">
               <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
               </svg>
@@ -421,25 +433,24 @@ const navigateToHome = (tab: 'leaderboard' | 'matches') => {
 
             <!-- Player Name -->
             <div class="space-y-1.5">
-              <label class="block text-xs uppercase font-bold text-slate-400 tracking-wider">Họ và tên</label>
+              <label class="block text-xs uppercase font-bold text-slate-400 tracking-wider">{{ t('playersView.fullName') }}</label>
               <input v-model="editForm.name" type="text"
                 class="w-full bg-slate-950 text-base text-slate-100 px-3.5 py-3 rounded-xl border border-slate-700/80 placeholder-slate-500 focus:outline-none focus:border-lime-500/70" />
             </div>
 
             <!-- Initial score / Elo -->
             <div class="space-y-1.5">
-              <label class="block text-xs uppercase font-bold text-slate-400 tracking-wider">Điểm Elo ban đầu</label>
+              <label class="block text-xs uppercase font-bold text-slate-400 tracking-wider">{{ t('playersView.initialElo') }}</label>
               <input v-model.number="editForm.initial_score" type="number" step="0.1"
                 class="w-full bg-slate-950 text-base text-slate-100 px-3.5 py-3 rounded-xl border border-slate-700/80 focus:outline-none focus:border-lime-500/70" />
             </div>
 
             <!-- Current score / Elo -->
             <div class="space-y-1.5">
-              <label class="block text-xs uppercase font-bold text-slate-400 tracking-wider">Điểm Elo hiện tại</label>
+              <label class="block text-xs uppercase font-bold text-slate-400 tracking-wider">{{ t('playersView.currentElo') }}</label>
               <input v-model.number="editForm.current_score" type="number" step="0.01"
                 class="w-full bg-slate-950 text-base text-slate-100 px-3.5 py-3 rounded-xl border border-slate-700/80 focus:outline-none focus:border-lime-500/70" />
-              <p class="text-xs text-slate-400">Cân nhắc kỹ trước khi chỉnh sửa Elo hiện tại để tránh làm lệch kết
-                quả tính toán Elo hệ thống.</p>
+              <p class="text-xs text-slate-400">{{ t('playersView.currentEloWarning') }}</p>
             </div>
 
             <button type="button" @click="handleUpdatePlayer" :disabled="isSaving"
@@ -449,7 +460,7 @@ const navigateToHome = (tab: 'leaderboard' | 'matches') => {
                 <path class="opacity-75" fill="currentColor"
                   d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"></path>
               </svg>
-              <span>{{ isSaving ? 'Đang lưu...' : 'Lưu thay đổi' }}</span>
+              <span>{{ isSaving ? t('common.saving') : t('common.saveChanges') }}</span>
             </button>
           </div>
         </div>

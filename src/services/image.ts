@@ -1,3 +1,5 @@
+import { t } from '@/i18n'
+
 // --- Client-side avatar compression & square center-crop to base64 (< 1 MB) ---
 
 const DEFAULT_MAX_BYTES = 950 * 1024 // Strictly under 1 MB (including data URI header)
@@ -14,7 +16,7 @@ const loadImageFromFile = (file: File): Promise<HTMLImageElement> =>
     }
     img.onerror = () => {
       URL.revokeObjectURL(url)
-      reject(new Error('Không thể đọc file ảnh. Vui lòng chọn ảnh hợp lệ.'))
+      reject(new Error(t('errors.imageReadFailed')))
     }
     img.src = url
   })
@@ -32,7 +34,7 @@ const renderSquareJpeg = (img: HTMLImageElement, targetSize: number, quality: nu
   canvas.height = outSize
   const ctx = canvas.getContext('2d')
   if (!ctx) {
-    throw new Error('Trình duyệt không hỗ trợ xử lý ảnh.')
+    throw new Error(t('errors.imageCanvasUnsupported'))
   }
 
   // Dark slate backdrop so transparent PNGs blend cleanly with dark UI
@@ -54,7 +56,7 @@ export const compressAvatarToBase64 = async (
   maxBytes: number = DEFAULT_MAX_BYTES,
 ): Promise<string> => {
   if (!file.type.startsWith('image/')) {
-    throw new Error('Vui lòng chọn file hình ảnh (JPG, PNG, WebP...).')
+    throw new Error(t('errors.imageInvalidType'))
   }
 
   const img = await loadImageFromFile(file)
@@ -69,5 +71,5 @@ export const compressAvatarToBase64 = async (
     }
   }
 
-  throw new Error('Ảnh quá lớn, không thể nén xuống dưới 1MB. Vui lòng chọn ảnh khác.')
+  throw new Error(t('errors.imageTooLarge'))
 }

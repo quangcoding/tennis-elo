@@ -1,5 +1,8 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { useI18n } from '@/i18n'
+
+const { t } = useI18n()
 
 const props = withDefaults(
   defineProps<{
@@ -177,10 +180,10 @@ onBeforeUnmount(() => {
               d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
           </template>
         </svg>
-        <span>{{ showPin ? 'Ẩn mã PIN' : 'Hiện mã PIN' }}</span>
+        <span>{{ showPin ? t('pinPad.hidePin') : t('pinPad.showPin') }}</span>
       </button>
       <p v-if="showDefaultHint" class="text-[11px] text-amber-400/90 text-center">
-        Mã PIN mặc định: 123456 (chưa cấu hình VITE_ADMIN_PIN)
+        {{ t('pinPad.defaultPinHint') }}
       </p>
     </div>
 
@@ -200,7 +203,7 @@ onBeforeUnmount(() => {
         @click="clearAll"
         :disabled="digits.length === 0"
         class="h-12 sm:h-14 rounded-2xl bg-slate-900/80 hover:bg-slate-800 active:scale-95 border border-slate-800 text-xs font-bold text-slate-400 hover:text-slate-200 transition-all cursor-pointer flex items-center justify-center disabled:opacity-35 disabled:cursor-not-allowed">
-        Xóa hết
+        {{ t('pinPad.clearAll') }}
       </button>
 
       <button
@@ -214,7 +217,7 @@ onBeforeUnmount(() => {
         type="button"
         @click="backspace"
         :disabled="digits.length === 0"
-        aria-label="Xóa một số"
+        :aria-label="t('pinPad.backspace')"
         class="h-12 sm:h-14 rounded-2xl bg-slate-900/80 hover:bg-slate-800 active:scale-95 border border-slate-800 text-slate-300 hover:text-slate-100 transition-all cursor-pointer flex items-center justify-center disabled:opacity-35 disabled:cursor-not-allowed">
         <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
           <path

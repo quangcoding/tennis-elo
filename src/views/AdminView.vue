@@ -3,6 +3,8 @@ import { computed, defineAsyncComponent, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAdminAuth } from '@/composables/useAdminAuth'
 import { useAdminManager } from '@/composables/useAdminManager'
+import LanguageSwitcher from '@/components/LanguageSwitcher.vue'
+import { useI18n } from '@/i18n'
 
 const AdminPinPad = defineAsyncComponent(() => import('@/components/AdminPinPad.vue'))
 const AdminPlayersTab = defineAsyncComponent(() => import('@/components/admin/AdminPlayersTab.vue'))
@@ -21,6 +23,7 @@ const VALID_TABS: AdminTab[] = ['players', 'seasons', 'sessions', 'matches', 'to
 
 const route = useRoute()
 const router = useRouter()
+const { t } = useI18n()
 
 const { isAuthenticated, isDefaultPin, login, logout } = useAdminAuth()
 const {
@@ -104,7 +107,7 @@ onMounted(() => {
 const handleLogin = (pin: string) => {
   loginError.value = ''
   if (!login(pin)) {
-    loginError.value = 'Mã PIN không đúng, vui lòng thử lại.'
+    loginError.value = t('home.adminPinWrong')
     loginErrorKey.value += 1
     return
   }
@@ -121,29 +124,25 @@ const handleRefresh = async () => {
   if (isLoading.value) return
   const { error } = await loadAll()
   if (error) showToast(error, 'error')
-  else showToast('Đã tải lại dữ liệu mới nhất!')
+  else showToast(t('admin.refreshedToast'))
 }
 
 const handleRecalculate = async () => {
   if (isRecalculating.value || isSaving.value || deletingId.value !== null) return
-  if (
-    !confirm(
-      'Tính lại toàn bộ Elo và lịch sử cho tất cả tuyển thủ từ điểm gốc dựa trên toàn bộ trận đấu và buổi chơi offline hiện có?',
-    )
-  ) {
+  if (!confirm(t('admin.recalculateConfirm'))) {
     return
   }
   const { error } = await recalculateAllElo()
   if (error) showToast(error, 'error')
-  else showToast('Đã tính lại toàn bộ Elo hệ thống!')
+  else showToast(t('admin.recalculateSuccess'))
 }
 
 const navItems = computed(() => [
-  { id: 'players' as AdminTab, label: 'Tuyển thủ', count: players.value.length },
-  { id: 'seasons' as AdminTab, label: 'Mùa giải', count: seasons.value.length },
-  { id: 'sessions' as AdminTab, label: 'Buổi chơi', count: sessions.value.length },
-  { id: 'matches' as AdminTab, label: 'Trận đấu', count: matches.value.length },
-  { id: 'tournaments' as AdminTab, label: 'Giải đấu', count: tournaments.value.length },
+  { id: 'players' as AdminTab, label: t('admin.tabs.players'), count: players.value.length },
+  { id: 'seasons' as AdminTab, label: t('admin.tabs.seasons'), count: seasons.value.length },
+  { id: 'sessions' as AdminTab, label: t('admin.tabs.sessions'), count: sessions.value.length },
+  { id: 'matches' as AdminTab, label: t('admin.tabs.matches'), count: matches.value.length },
+  { id: 'tournaments' as AdminTab, label: t('admin.tabs.tournaments'), count: tournaments.value.length },
 ])
 </script>
 
@@ -155,15 +154,18 @@ const navItems = computed(() => [
       class="min-h-dvh flex items-center justify-center p-4">
       <div
         class="w-full max-w-md bg-slate-900 border border-slate-800 rounded-3xl p-6 sm:p-8 shadow-2xl space-y-6">
-        <div class="flex items-center gap-3">
-          <div
-            class="w-11 h-11 rounded-2xl bg-gradient-to-tr from-lime-400 to-emerald-500 flex items-center justify-center text-slate-950 font-black text-lg shadow-lg shadow-lime-500/20">
-            BL
+        <div class="flex items-center justify-between gap-3">
+          <div class="flex items-center gap-3 min-w-0">
+            <div
+              class="w-11 h-11 rounded-2xl bg-gradient-to-tr from-lime-400 to-emerald-500 flex items-center justify-center text-slate-950 font-black text-lg shadow-lg shadow-lime-500/20 shrink-0">
+              BL
+            </div>
+            <div class="min-w-0">
+              <h1 class="text-lg font-extrabold text-slate-100 truncate">{{ t('admin.loginTitle') }}</h1>
+              <p class="text-xs text-slate-400 truncate">{{ t('admin.loginSubtitle') }}</p>
+            </div>
           </div>
-          <div>
-            <h1 class="text-lg font-extrabold text-slate-100">BangLang Admin</h1>
-            <p class="text-xs text-slate-400">Đăng nhập để quản lý dữ liệu CLB</p>
-          </div>
+          <LanguageSwitcher size="sm" />
         </div>
 
         <AdminPinPad
@@ -178,7 +180,7 @@ const navItems = computed(() => [
             type="button"
             @click="router.push('/')"
             class="text-xs font-semibold text-slate-400 hover:text-lime-400 transition-colors cursor-pointer">
-            ← Quay về ứng dụng
+            {{ t('admin.backToApp') }}
           </button>
         </div>
       </div>
@@ -196,8 +198,8 @@ const navItems = computed(() => [
               BL
             </div>
             <div>
-              <h1 class="text-base font-extrabold text-slate-100">Admin Panel</h1>
-              <p class="text-xs text-slate-400">BangLang Tennis</p>
+              <h1 class="text-base font-extrabold text-slate-100">{{ t('admin.panelTitle') }}</h1>
+              <p class="text-xs text-slate-400">{{ t('admin.brandSubtitle') }}</p>
             </div>
           </div>
 
@@ -228,41 +230,44 @@ const navItems = computed(() => [
 
           <div class="pt-4 border-t border-slate-800 space-y-1.5">
             <p class="px-3 text-[11px] uppercase font-bold text-slate-500 tracking-wider">
-              Liên kết nhanh
+              {{ t('admin.quickLinks') }}
             </p>
             <button
               type="button"
               @click="router.push('/')"
               class="w-full text-left px-3 py-2 rounded-xl text-xs font-semibold text-slate-400 hover:text-slate-100 hover:bg-slate-800/60 cursor-pointer">
-              Bảng xếp hạng (/)
+              {{ t('admin.linkLeaderboard') }}
             </button>
             <button
               type="button"
               @click="router.push('/players')"
               class="w-full text-left px-3 py-2 rounded-xl text-xs font-semibold text-slate-400 hover:text-slate-100 hover:bg-slate-800/60 cursor-pointer">
-              Trang tuyển thủ (/players)
+              {{ t('admin.linkPlayers') }}
             </button>
             <button
               type="button"
               @click="router.push('/seasons')"
               class="w-full text-left px-3 py-2 rounded-xl text-xs font-semibold text-slate-400 hover:text-slate-100 hover:bg-slate-800/60 cursor-pointer">
-              Trang mùa giải (/seasons)
+              {{ t('admin.linkSeasons') }}
             </button>
             <button
               type="button"
               @click="router.push('/batch-update')"
               class="w-full text-left px-3 py-2 rounded-xl text-xs font-semibold text-slate-400 hover:text-slate-100 hover:bg-slate-800/60 cursor-pointer">
-              Cập nhật buổi (/batch-update)
+              {{ t('admin.linkBatchUpdate') }}
             </button>
           </div>
         </div>
 
-        <button
-          type="button"
-          @click="handleLogout"
-          class="w-full px-3.5 py-2.5 rounded-xl bg-slate-800 hover:bg-red-900/40 text-slate-300 hover:text-red-300 text-sm font-bold border border-slate-700 cursor-pointer">
-          Đăng xuất
-        </button>
+        <div class="space-y-3 pt-4 border-t border-slate-800">
+          <LanguageSwitcher variant="segmented" />
+          <button
+            type="button"
+            @click="handleLogout"
+            class="w-full px-3.5 py-2.5 rounded-xl bg-slate-800 hover:bg-red-900/40 text-slate-300 hover:text-red-300 text-sm font-bold border border-slate-700 cursor-pointer">
+            {{ t('nav.logout') }}
+          </button>
+        </div>
       </aside>
 
       <!-- Main Workspace -->
@@ -277,22 +282,23 @@ const navItems = computed(() => [
                 BL
               </div>
               <div>
-                <h1 class="text-sm font-extrabold text-slate-100">BangLang Admin</h1>
-                <p class="text-[11px] text-slate-400">Quản trị dữ liệu</p>
+                <h1 class="text-sm font-extrabold text-slate-100">{{ t('admin.loginTitle') }}</h1>
+                <p class="text-[11px] text-slate-400">{{ t('admin.mobileSubtitle') }}</p>
               </div>
             </div>
             <div class="flex items-center gap-2">
+              <LanguageSwitcher size="sm" />
               <button
                 type="button"
                 @click="router.push('/')"
                 class="px-3 py-1.5 rounded-lg bg-slate-800 text-slate-300 text-xs font-bold border border-slate-700 cursor-pointer">
-                App
+                {{ t('nav.app') }}
               </button>
               <button
                 type="button"
                 @click="handleLogout"
                 class="px-3 py-1.5 rounded-lg bg-slate-800 text-red-300 text-xs font-bold border border-slate-700 cursor-pointer">
-                Thoát
+                {{ t('nav.exit') }}
               </button>
             </div>
           </div>
@@ -319,10 +325,10 @@ const navItems = computed(() => [
           <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
             <div>
               <h2 class="text-xl sm:text-2xl font-black text-slate-100">
-                Quản lý {{ navItems.find((i) => i.id === activeTab)?.label }}
+                {{ t('admin.manageHeading', { tab: navItems.find((i) => i.id === activeTab)?.label ?? '' }) }}
               </h2>
               <p class="text-xs sm:text-sm text-slate-400 mt-0.5">
-                Thao tác trực tiếp trên Players, Seasons, Sessions, Matches và Tournaments
+                {{ t('admin.manageSubtitle') }}
               </p>
             </div>
 
@@ -344,7 +350,7 @@ const navItems = computed(() => [
                     stroke-linejoin="round"
                     d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
                 </svg>
-                <span>{{ isLoading ? 'Đang tải...' : 'Làm mới' }}</span>
+                <span>{{ isLoading ? t('common.loading') : t('common.refresh') }}</span>
               </button>
 
               <button
@@ -369,7 +375,7 @@ const navItems = computed(() => [
                     fill="currentColor"
                     d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" />
                 </svg>
-                <span>{{ isRecalculating ? 'Đang tính lại...' : 'Tính lại Elo' }}</span>
+                <span>{{ isRecalculating ? t('admin.recalculating') : t('admin.recalculateElo') }}</span>
               </button>
             </div>
           </div>

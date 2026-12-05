@@ -20,6 +20,7 @@ import {
 } from '@/services/elo'
 import { getQuarter, localDateToIso, toLocalDateString } from '@/services/format'
 import { useDataStore } from '@/data/provider'
+import { t } from '@/i18n'
 
 export interface ActionResult<T = undefined> {
   data?: T
@@ -182,7 +183,7 @@ export function useAdminManager() {
       return {}
     } catch (err) {
       console.error('Không tải được dữ liệu quản trị.', err)
-      return { error: 'Không tải được dữ liệu từ máy chủ, vui lòng thử lại.' }
+      return { error: t('errors.loadAdminFailed') }
     } finally {
       isLoading.value = false
     }
@@ -204,10 +205,10 @@ export function useAdminManager() {
       const name = input.name.trim()
       const initialScore = Number(input.initial_score)
 
-      if (!name) return { error: 'Vui lòng nhập tên tuyển thủ.' }
-      if (nameExists(name)) return { error: 'Tên tuyển thủ đã tồn tại trong danh sách.' }
+      if (!name) return { error: t('errors.enterPlayerName') }
+      if (nameExists(name)) return { error: t('errors.duplicatePlayerName') }
       if (Number.isNaN(initialScore) || initialScore < 0)
-        return { error: 'Điểm Elo ban đầu phải là số lớn hơn hoặc bằng 0.' }
+        return { error: t('errors.invalidInitialElo') }
 
       const player: Player = {
         _id: 'p_' + Date.now(),
@@ -228,7 +229,7 @@ export function useAdminManager() {
       } catch (err) {
         console.error('Admin: lưu tuyển thủ mới thất bại.', err)
         await loadAll()
-        return { error: 'Lưu tuyển thủ mới thất bại, vui lòng thử lại.' }
+        return { error: t('errors.createPlayerFailed') }
       }
     } finally {
       isSaving.value = false
@@ -254,16 +255,16 @@ export function useAdminManager() {
       const wins = Number(input.wins)
       const losses = Number(input.losses)
 
-      if (!name) return { error: 'Vui lòng nhập tên tuyển thủ.' }
+      if (!name) return { error: t('errors.enterPlayerName') }
       if (nameExists(name, input._id))
-        return { error: 'Tên tuyển thủ đã tồn tại trong danh sách.' }
+        return { error: t('errors.duplicatePlayerName') }
       if (
         Number.isNaN(initialScore) ||
         initialScore < 0 ||
         Number.isNaN(currentScore) ||
         currentScore < 0
       ) {
-        return { error: 'Điểm Elo phải là số lớn hơn hoặc bằng 0.' }
+        return { error: t('errors.invalidElo') }
       }
       if (
         !Number.isInteger(matchesPlayed) ||
@@ -273,11 +274,11 @@ export function useAdminManager() {
         !Number.isInteger(losses) ||
         losses < 0
       ) {
-        return { error: 'Số trận, thắng, thua phải là số nguyên không âm.' }
+        return { error: t('errors.invalidStatsIntegers') }
       }
 
       const existing = players.value.find((p) => p._id === input._id)
-      if (!existing) return { error: 'Không tìm thấy tuyển thủ cần sửa.' }
+      if (!existing) return { error: t('errors.playerNotFoundEdit') }
 
       const updatedHistory = [...existing.history]
       if (existing.initial_score !== initialScore && updatedHistory.length > 0) {
@@ -303,7 +304,7 @@ export function useAdminManager() {
       } catch (err) {
         console.error('Admin: cập nhật tuyển thủ thất bại.', err)
         await loadAll()
-        return { error: 'Cập nhật tuyển thủ thất bại, vui lòng thử lại.' }
+        return { error: t('errors.updatePlayerFailed') }
       }
     } finally {
       isSaving.value = false
@@ -320,7 +321,7 @@ export function useAdminManager() {
     } catch (err) {
       console.error('Admin: xóa tuyển thủ thất bại.', err)
       await loadAll()
-      return { error: 'Xóa tuyển thủ thất bại, vui lòng thử lại.' }
+      return { error: t('errors.deletePlayerFailed') }
     } finally {
       deletingId.value = null
     }
@@ -337,11 +338,11 @@ export function useAdminManager() {
     isSaving.value = true
     try {
       const name = input.name.trim()
-      if (!name) return { error: 'Vui lòng nhập tên mùa giải.' }
+      if (!name) return { error: t('errors.enterSeasonName') }
       if (!input.start_date || !input.end_date)
-        return { error: 'Vui lòng nhập đầy đủ thời gian bắt đầu và kết thúc.' }
+        return { error: t('errors.enterSeasonDates') }
       if (input.end_date < input.start_date)
-        return { error: 'Thời gian kết thúc phải sau thời gian bắt đầu.' }
+        return { error: t('errors.endDateBeforeStart') }
 
       const season: Season = {
         _id: 'season_' + Date.now(),
@@ -359,7 +360,7 @@ export function useAdminManager() {
       } catch (err) {
         console.error('Admin: lưu mùa giải mới thất bại.', err)
         await loadAll()
-        return { error: 'Lưu mùa giải mới thất bại, vui lòng thử lại.' }
+        return { error: t('errors.createSeasonFailed') }
       }
     } finally {
       isSaving.value = false
@@ -377,14 +378,14 @@ export function useAdminManager() {
     isSaving.value = true
     try {
       const name = input.name.trim()
-      if (!name) return { error: 'Vui lòng nhập tên mùa giải.' }
+      if (!name) return { error: t('errors.enterSeasonName') }
       if (!input.start_date || !input.end_date)
-        return { error: 'Vui lòng nhập đầy đủ thời gian bắt đầu và kết thúc.' }
+        return { error: t('errors.enterSeasonDates') }
       if (input.end_date < input.start_date)
-        return { error: 'Thời gian kết thúc phải sau thời gian bắt đầu.' }
+        return { error: t('errors.endDateBeforeStart') }
 
       const existing = seasons.value.find((s) => s._id === input._id)
-      if (!existing) return { error: 'Không tìm thấy mùa giải cần sửa.' }
+      if (!existing) return { error: t('errors.seasonNotFoundEdit') }
 
       const updatedSeason: Season = {
         ...existing,
@@ -402,7 +403,7 @@ export function useAdminManager() {
       } catch (err) {
         console.error('Admin: cập nhật mùa giải thất bại.', err)
         await loadAll()
-        return { error: 'Cập nhật mùa giải thất bại, vui lòng thử lại.' }
+        return { error: t('errors.updateSeasonFailed') }
       }
     } finally {
       isSaving.value = false
@@ -414,7 +415,7 @@ export function useAdminManager() {
     const count = sessions.value.filter((s) => s.season_id === id).length
     if (count > 0) {
       return {
-        error: `Mùa giải này còn ${count} buổi chơi, vui lòng chuyển hoặc xóa các buổi chơi trước.`,
+        error: t('errors.deleteSeasonHasSessions', { count }),
       }
     }
 
@@ -426,7 +427,7 @@ export function useAdminManager() {
     } catch (err) {
       console.error('Admin: xóa mùa giải thất bại.', err)
       await loadAll()
-      return { error: 'Xóa mùa giải thất bại, vui lòng thử lại.' }
+      return { error: t('errors.deleteSeasonFailed') }
     } finally {
       deletingId.value = null
     }
@@ -442,12 +443,12 @@ export function useAdminManager() {
     if (isBusy()) return {}
     isSaving.value = true
     try {
-      if (!input.date) return { error: 'Vui lòng chọn ngày diễn ra buổi chơi.' }
+      if (!input.date) return { error: t('errors.selectSessionDate') }
 
       const duplicate = sessions.value.find((s) => toLocalDateString(s.date) === input.date)
       if (duplicate) {
         return {
-          error: `Ngày ${input.date} đã có buổi chơi ("${duplicate.note}"). Vui lòng sửa buổi chơi hiện có.`,
+          error: t('errors.duplicateSessionDate', { date: input.date, note: duplicate.note }),
         }
       }
 
@@ -480,7 +481,7 @@ export function useAdminManager() {
           }
         }
         await loadAll()
-        return { error: 'Tạo buổi chơi thất bại, vui lòng thử lại.' }
+        return { error: t('errors.createSessionFailed') }
       }
 
       sessions.value.unshift(session)
@@ -501,9 +502,9 @@ export function useAdminManager() {
     if (isBusy()) return {}
     isSaving.value = true
     try {
-      if (!input.date) return { error: 'Vui lòng chọn ngày diễn ra buổi chơi.' }
+      if (!input.date) return { error: t('errors.selectSessionDate') }
       const existing = sessions.value.find((s) => s._id === input._id)
-      if (!existing) return { error: 'Không tìm thấy buổi chơi cần sửa.' }
+      if (!existing) return { error: t('errors.sessionNotFoundEdit') }
 
       const entries = buildSessionEntries(
         players.value,
@@ -535,7 +536,7 @@ export function useAdminManager() {
           }
         }
         await loadAll()
-        return { error: 'Cập nhật buổi chơi thất bại, vui lòng thử lại.' }
+        return { error: t('errors.updateSessionFailed') }
       }
 
       const idx = sessions.value.findIndex((s) => s._id === session._id)
@@ -550,7 +551,7 @@ export function useAdminManager() {
   const deleteSession = async (id: string): Promise<ActionResult> => {
     if (isBusy()) return {}
     const session = sessions.value.find((s) => s._id === id)
-    if (!session) return { error: 'Không tìm thấy buổi chơi cần xóa.' }
+    if (!session) return { error: t('errors.sessionNotFoundDelete') }
 
     deletingId.value = id
     try {
@@ -578,7 +579,7 @@ export function useAdminManager() {
           }
         }
         await loadAll()
-        return { error: 'Xóa buổi chơi thất bại, vui lòng thử lại.' }
+        return { error: t('errors.deleteSessionFailed') }
       }
 
       players.value = nextPlayers
@@ -600,25 +601,25 @@ export function useAdminManager() {
     eloChange: number,
   ): string | null => {
     if (winnerIds.length === 0 || loserIds.length === 0) {
-      return 'Vui lòng chọn ít nhất 1 người thắng và 1 người thua.'
+      return t('errors.minOneWinnerLoser')
     }
     if (winnerIds.length !== loserIds.length) {
-      return `Số người mỗi đội phải bằng nhau (hiện tại: ${winnerIds.length} thắng vs ${loserIds.length} thua).`
+      return t('errors.equalTeamSize', { winners: winnerIds.length, losers: loserIds.length })
     }
     if (winnerIds.some((id) => loserIds.includes(id))) {
-      return 'Cùng 1 người không thể vừa thắng vừa thua.'
+      return t('errors.samePlayerBothSides')
     }
     const allFound = [...winnerIds, ...loserIds].every(
       (id) => isGuestId(id) || players.value.some((p) => p._id === id),
     )
     if (!allFound) {
-      return 'Không tìm thấy thông tin tay vợt.'
+      return t('errors.playerNotFound')
     }
     if (!score.trim()) {
-      return 'Vui lòng nhập tỷ số trận đấu.'
+      return t('errors.enterMatchScore')
     }
     if (Number.isNaN(eloChange) || eloChange < 0) {
-      return 'Điểm Elo thay đổi phải là số lớn hơn hoặc bằng 0.'
+      return t('errors.invalidEloChange')
     }
     return null
   }
@@ -695,7 +696,7 @@ export function useAdminManager() {
           }
         }
         await loadAll()
-        return { error: 'Lưu trận đấu mới thất bại, vui lòng thử lại.' }
+        return { error: t('errors.createMatchFailed') }
       }
 
       players.value = nextPlayers
@@ -723,7 +724,7 @@ export function useAdminManager() {
     isSaving.value = true
     try {
       const existing = matches.value.find((m) => m.id === input.id)
-      if (!existing) return { error: 'Không tìm thấy trận đấu cần sửa.' }
+      if (!existing) return { error: t('errors.matchNotFoundEdit') }
 
       const eloChange = Number(input.eloChange)
       const validationError = validateMatchParticipants(
@@ -790,7 +791,7 @@ export function useAdminManager() {
           }
         }
         await loadAll()
-        return { error: 'Cập nhật trận đấu thất bại, vui lòng thử lại.' }
+        return { error: t('errors.updateMatchFailed') }
       }
 
       players.value = nextPlayers
@@ -808,7 +809,7 @@ export function useAdminManager() {
   const deleteMatch = async (id: string): Promise<ActionResult> => {
     if (isBusy()) return {}
     const match = matches.value.find((m) => m.id === id)
-    if (!match) return { error: 'Không tìm thấy trận đấu cần xóa.' }
+    if (!match) return { error: t('errors.matchNotFoundDelete') }
 
     deletingId.value = id
     try {
@@ -858,7 +859,7 @@ export function useAdminManager() {
           }
         }
         await loadAll()
-        return { error: 'Xóa trận đấu thất bại, vui lòng thử lại.' }
+        return { error: t('errors.deleteMatchFailed') }
       }
 
       players.value = nextPlayers
@@ -893,7 +894,7 @@ export function useAdminManager() {
       } catch (err) {
         console.error('Admin: tính lại Elo toàn hệ thống thất bại.', err)
         await loadAll()
-        return { error: 'Tính lại Elo thất bại, vui lòng thử lại.' }
+        return { error: t('errors.recalculateFailed') }
       }
 
       players.value = nextPlayers
@@ -928,19 +929,22 @@ export function useAdminManager() {
     const mvpId = input.mvp_id || null
 
     const maxCount = input.type === 'singles' ? 1 : 2
-    const label = input.type === 'singles' ? '1 người (giải đơn)' : '2 người (giải đôi)'
+    const label =
+      input.type === 'singles'
+        ? t('errors.tournamentSinglesLimitLabel')
+        : t('errors.tournamentDoublesLimitLabel')
 
-    if (firstIds.length > maxCount) return `Giải nhất tối đa ${label}.`
-    if (secondIds.length > maxCount) return `Giải nhì tối đa ${label}.`
-    if (thirdIds.length > maxCount) return `Giải ba tối đa ${label}.`
+    if (firstIds.length > maxCount) return t('errors.tournamentFirstLimit', { label })
+    if (secondIds.length > maxCount) return t('errors.tournamentSecondLimit', { label })
+    if (thirdIds.length > maxCount) return t('errors.tournamentThirdLimit', { label })
 
     const playerIds = new Set(players.value.map((p) => p._id))
     const allPodium = [...firstIds, ...secondIds, ...thirdIds]
     if (!allPodium.every((id) => playerIds.has(id)) || (mvpId && !playerIds.has(mvpId))) {
-      return 'Tất cả tuyển thủ đạt giải và MVP phải có trong bảng players.'
+      return t('errors.tournamentPlayersInvalid')
     }
     if (new Set(allPodium).size !== allPodium.length) {
-      return 'Cùng 1 tuyển thủ không thể xuất hiện ở nhiều hạng mục Giải nhất / nhì / ba.'
+      return t('errors.tournamentDuplicatePodium')
     }
 
     return null
@@ -994,7 +998,7 @@ export function useAdminManager() {
       } catch (err) {
         console.error('Admin: lưu giải đấu thất bại.', err)
         await loadAll()
-        return { error: 'Lưu giải đấu thất bại. Hãy chắc chắn đã chạy migration mới nhất cho bảng tournaments.' }
+        return { error: t('errors.createTournamentFailed') }
       }
     } finally {
       isSaving.value = false
@@ -1016,7 +1020,7 @@ export function useAdminManager() {
     isSaving.value = true
     try {
       const existing = tournaments.value.find((t) => t._id === input._id)
-      if (!existing) return { error: 'Không tìm thấy giải đấu cần sửa.' }
+      if (!existing) return { error: t('errors.tournamentNotFoundEdit') }
 
       const validationError = validateTournamentInput(input)
       if (validationError) return { error: validationError }
@@ -1051,7 +1055,7 @@ export function useAdminManager() {
       } catch (err) {
         console.error('Admin: cập nhật giải đấu thất bại.', err)
         await loadAll()
-        return { error: 'Cập nhật giải đấu thất bại, vui lòng thử lại.' }
+        return { error: t('errors.updateTournamentFailed') }
       }
     } finally {
       isSaving.value = false
@@ -1068,7 +1072,7 @@ export function useAdminManager() {
     } catch (err) {
       console.error('Admin: xóa giải đấu thất bại.', err)
       await loadAll()
-      return { error: 'Xóa giải đấu thất bại, vui lòng thử lại.' }
+      return { error: t('errors.deleteTournamentFailed') }
     } finally {
       deletingId.value = null
     }

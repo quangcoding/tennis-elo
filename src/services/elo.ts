@@ -1,4 +1,5 @@
 import { ELO_PER_MATCH, GUEST_NAME, MIN_SCORE, OFFLINE_PENALTY, isGuestId } from '@/domain/constants'
+import { t } from '@/i18n'
 import type {
   BatchPlayerEntry,
   BatchSession,
@@ -8,9 +9,9 @@ import type {
   PlayerEloChange,
 } from '@/domain/types'
 import {
+  formatDate,
   getQuarter,
   localDateToIso,
-  parseLocalDate,
   toLocalDateString,
   toLocalMonthString,
 } from './format'
@@ -132,7 +133,7 @@ export const computeBatchSession = (
     _id: sessionId,
     date: sessionDate,
     quarter,
-    note: opts.note || `Buổi chơi ${parseLocalDate(opts.date).toLocaleDateString('vi-VN')}`,
+    note: opts.note || t('errors.defaultSessionNote', { date: formatDate(opts.date) }),
     changes,
     season_id: opts.seasonId ?? null,
   }

@@ -2,10 +2,13 @@
 import { onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import PlayerAvatar from '@/components/PlayerAvatar.vue'
+import LanguageSwitcher from '@/components/LanguageSwitcher.vue'
 import { useLeaderboard } from '@/composables/useLeaderboard'
+import { useI18n } from '@/i18n'
 
 const route = useRoute()
 const router = useRouter()
+const { t } = useI18n()
 
 const {
   players,
@@ -56,18 +59,19 @@ const goHome = () => {
         <div class="flex items-center space-x-3 min-w-0">
           <button @click="goHome"
             class="w-11 h-11 rounded-xl bg-slate-800 text-slate-300 hover:text-slate-100 active:scale-95 flex items-center justify-center shrink-0 cursor-pointer"
-            aria-label="Quay lại">
+            :aria-label="t('common.back')">
             <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
               <path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7" />
             </svg>
           </button>
           <div class="min-w-0">
-            <h1 class="text-base font-extrabold text-slate-100 truncate">Cập nhật Elo theo Buổi</h1>
+            <h1 class="text-base font-extrabold text-slate-100 truncate">{{ t('batchUpdate.title') }}</h1>
             <p class="text-xs text-slate-400 mt-0.5 truncate">
-              Tính theo số trận đã ghi nhận trong ngày
+              {{ t('batchUpdate.subtitle') }}
             </p>
           </div>
         </div>
+        <LanguageSwitcher />
       </header>
 
       <!-- Main Scrollable Content -->
@@ -82,7 +86,7 @@ const goHome = () => {
           </div>
 
           <div>
-            <h3 class="text-xl font-black text-slate-100">Đã cập nhật buổi chơi!</h3>
+            <h3 class="text-xl font-black text-slate-100">{{ t('batchUpdate.updatedTitle') }}</h3>
             <p class="text-sm text-slate-300 mt-1">{{ batchSuccessData.note }}</p>
             <p class="text-xs text-slate-400 mt-0.5">{{ batchSuccessData.quarter }}</p>
           </div>
@@ -90,8 +94,8 @@ const goHome = () => {
           <!-- Changes Summary -->
           <div class="bg-slate-950 rounded-2xl border border-slate-800 overflow-hidden text-left">
             <div class="px-4 py-2.5 border-b border-slate-800 flex justify-between">
-              <span class="text-xs uppercase font-bold text-slate-400 tracking-wider">Người chơi</span>
-              <span class="text-xs uppercase font-bold text-slate-400 tracking-wider">Biến động Elo</span>
+              <span class="text-xs uppercase font-bold text-slate-400 tracking-wider">{{ t('batchUpdate.playerCol') }}</span>
+              <span class="text-xs uppercase font-bold text-slate-400 tracking-wider">{{ t('batchUpdate.eloChangeCol') }}</span>
             </div>
             <div v-for="c in batchSuccessData.changes" :key="c.member_id"
               class="px-4 py-3 border-b border-slate-900/80 last:border-0 flex justify-between items-center gap-2">
@@ -121,7 +125,7 @@ const goHome = () => {
 
           <button @click="goHome"
             class="w-full bg-slate-800 text-slate-100 font-bold text-base py-3.5 min-h-[52px] rounded-xl hover:bg-slate-700 active:scale-[0.98] transition-all border border-slate-700 cursor-pointer">
-            Hoàn Tất
+            {{ t('common.done') }}
           </button>
         </div>
 
@@ -130,13 +134,13 @@ const goHome = () => {
           <!-- Date & Note fields (stacked for comfortable mobile input) -->
           <div class="space-y-3">
             <div>
-              <label class="block text-xs uppercase font-bold text-slate-400 tracking-wider mb-1.5">Ngày diễn ra</label>
+              <label class="block text-xs uppercase font-bold text-slate-400 tracking-wider mb-1.5">{{ t('batchUpdate.dateLabel') }}</label>
               <input v-model="batchDate" type="date"
                 class="w-full bg-slate-950 text-base text-slate-100 px-3.5 py-3 rounded-xl border border-slate-700/80 focus:outline-none focus:border-lime-500/70 transition-colors" />
             </div>
             <div>
-              <label class="block text-xs uppercase font-bold text-slate-400 tracking-wider mb-1.5">Ghi chú buổi</label>
-              <input v-model="batchNote" type="text" placeholder="VD: Buổi 1 - Khai mạc Q3"
+              <label class="block text-xs uppercase font-bold text-slate-400 tracking-wider mb-1.5">{{ t('batchUpdate.noteLabel') }}</label>
+              <input v-model="batchNote" type="text" :placeholder="t('batchUpdate.notePlaceholder')"
                 class="w-full bg-slate-950 text-base text-slate-100 px-3.5 py-3 rounded-xl border border-slate-700/80 placeholder-slate-500 focus:outline-none focus:border-lime-500/70 transition-colors" />
             </div>
           </div>
@@ -147,15 +151,15 @@ const goHome = () => {
               <path
                 d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-2 14.5v-9l6 4.5-6 4.5z" />
             </svg>
-            <span class="text-xs text-lime-300 font-bold">Quý: {{ getQuarter(batchDate) }}</span>
+            <span class="text-xs text-lime-300 font-bold">{{ t('batchUpdate.quarterLabel', { quarter: getQuarter(batchDate) }) }}</span>
           </div>
 
           <!-- Season selector -->
           <div>
-            <label class="block text-xs uppercase font-bold text-slate-400 tracking-wider mb-1.5">Mùa giải</label>
+            <label class="block text-xs uppercase font-bold text-slate-400 tracking-wider mb-1.5">{{ t('batchUpdate.seasonLabel') }}</label>
             <select v-model="batchSeasonId"
               class="w-full bg-slate-950 border border-slate-700/80 text-base font-medium text-slate-100 px-3.5 py-3 rounded-xl appearance-none focus:outline-none focus:border-lime-500/70">
-              <option :value="null">Không thuộc mùa giải nào</option>
+              <option :value="null">{{ t('batchUpdate.noSeason') }}</option>
               <option v-for="season in seasons" :key="season._id" :value="season._id">
                 {{ season.name }}
               </option>
@@ -165,7 +169,7 @@ const goHome = () => {
           <!-- Divider -->
           <div class="flex items-center space-x-3 pt-1">
             <div class="flex-1 h-px bg-slate-800"></div>
-            <span class="text-xs font-bold text-slate-400 uppercase tracking-wider">Kết quả từng người</span>
+            <span class="text-xs font-bold text-slate-400 uppercase tracking-wider">{{ t('batchUpdate.playerResultsDivider') }}</span>
             <div class="flex-1 h-px bg-slate-800"></div>
           </div>
 
@@ -173,12 +177,12 @@ const goHome = () => {
           <div class="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-xs text-slate-400 font-semibold">
             <span class="flex items-center space-x-1.5">
               <span class="inline-block w-2.5 h-2.5 rounded-full bg-lime-500"></span>
-              <span>Thắng/thua = ±0.25</span>
+              <span>{{ t('batchUpdate.winLossRule') }}</span>
             </span>
             <span class="text-slate-600">·</span>
             <span class="flex items-center space-x-1.5">
               <span class="inline-block w-2.5 h-2.5 rounded-full bg-red-400"></span>
-              <span>Offline = −0.25</span>
+              <span>{{ t('batchUpdate.offlineRule') }}</span>
             </span>
           </div>
 
@@ -227,15 +231,15 @@ const goHome = () => {
                   <!-- Trận / Thắng / Thua (read-only, derived from recorded matches) -->
                   <div v-if="!entry.offline" class="flex items-center space-x-2.5">
                     <div class="flex flex-col items-center">
-                      <span class="text-xs font-semibold text-slate-500">Trận</span>
+                      <span class="text-xs font-semibold text-slate-500">{{ t('batchUpdate.matchesHeader') }}</span>
                       <span class="text-sm font-black text-slate-200">{{ entry.games_played }}</span>
                     </div>
                     <div class="flex flex-col items-center">
-                      <span class="text-xs font-semibold text-slate-500">T</span>
+                      <span class="text-xs font-semibold text-slate-500">{{ t('common.winShort') }}</span>
                       <span class="text-sm font-black text-emerald-400">{{ entry.wins }}</span>
                     </div>
                     <div class="flex flex-col items-center">
-                      <span class="text-xs font-semibold text-slate-500">B</span>
+                      <span class="text-xs font-semibold text-slate-500">{{ t('common.lossShort') }}</span>
                       <span class="text-sm font-black text-red-400">{{
                         entry.games_played - entry.wins }}</span>
                     </div>
@@ -251,9 +255,9 @@ const goHome = () => {
                   <button type="button" @click="toggleBatchOffline(entry.player_id)"
                     class="flex items-center space-x-2 min-h-11 pl-1 cursor-pointer group focus:outline-none"
                     :aria-pressed="entry.offline"
-                    :aria-label="entry.offline ? 'Bỏ đánh dấu offline' : 'Đánh dấu offline'">
+                    :aria-label="entry.offline ? t('batchUpdate.unmarkOffline') : t('batchUpdate.markOffline')">
                     <span
-                      class="text-xs text-slate-400 group-hover:text-slate-200 transition-colors font-bold uppercase">Off</span>
+                      class="text-xs text-slate-400 group-hover:text-slate-200 transition-colors font-bold uppercase">{{ t('common.offShort') }}</span>
                     <span :class="[
                       'w-12 h-7 rounded-full border transition-all relative inline-flex items-center',
                       entry.offline ? 'bg-red-500/25 border-red-500/50' : 'bg-slate-800 border-slate-600',
@@ -287,7 +291,7 @@ const goHome = () => {
               <path class="opacity-75" fill="currentColor"
                 d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"></path>
             </svg>
-            <span>{{ batchSubmitLoading ? 'Đang cập nhật...' : 'Xác Nhận & Cập Nhật Elo' }}</span>
+            <span>{{ batchSubmitLoading ? t('batchUpdate.updating') : t('batchUpdate.submitButton') }}</span>
           </button>
         </div>
       </div>
@@ -301,7 +305,7 @@ const goHome = () => {
             <path stroke-linecap="round" stroke-linejoin="round"
               d="M12 15v5m-3 0h6M21 8a3 3 0 00-3-3H6a3 3 0 00-3 3v2a3 3 0 003 3h12a3 3 0 003-3V8z" />
           </svg>
-          <span class="text-xs font-bold tracking-wide">Hạng</span>
+          <span class="text-xs font-bold tracking-wide">{{ t('nav.rank') }}</span>
         </button>
 
         <button @click="router.push('/players')"
@@ -312,7 +316,7 @@ const goHome = () => {
             <path stroke-linecap="round" stroke-linejoin="round"
               d="M18 9a3 3 0 11-6 0 3 3 0 016 0zM6 15a3 3 0 11-6 0 3 3 0 016 0z" />
           </svg>
-          <span class="text-xs font-bold tracking-wide">Tuyển thủ</span>
+          <span class="text-xs font-bold tracking-wide">{{ t('nav.players') }}</span>
         </button>
 
         <button @click="router.push('/seasons')"
@@ -321,7 +325,7 @@ const goHome = () => {
             <path stroke-linecap="round" stroke-linejoin="round"
               d="M6.75 3v2.25M17.25 3v2.25M3 18.75V7.5a2.25 2.25 0 012.25-2.25h13.5A2.25 2.25 0 0121 7.5v11.25m-18 0A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75m-18 0v-7.5A2.25 2.25 0 015.25 9h13.5A2.25 2.25 0 0121 11.25v7.5" />
           </svg>
-          <span class="text-xs font-bold tracking-wide">Mùa giải</span>
+          <span class="text-xs font-bold tracking-wide">{{ t('nav.seasons') }}</span>
         </button>
       </nav>
     </div>

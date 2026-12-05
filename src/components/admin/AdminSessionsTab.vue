@@ -4,6 +4,9 @@ import { useInfiniteList } from '@/composables/useInfiniteList'
 import type { BatchSession, MatchRecord, Player, Season } from '@/domain/types'
 import type { ActionResult } from '@/composables/useAdminManager'
 import { formatDate, toLocalDateString } from '@/services/format'
+import { useI18n } from '@/i18n'
+
+const { t, displayParticipantName } = useI18n()
 
 const AdminMatchModal = defineAsyncComponent(() => import('@/components/admin/AdminMatchModal.vue'))
 const AdminSessionMatchesList = defineAsyncComponent(
@@ -177,7 +180,7 @@ const handleSubmit = async () => {
       return
     }
     if (!data) return
-    props.onNotify(`Đã cập nhật buổi chơi ${formatDate(data.date)}!`)
+    props.onNotify(t('adminSessions.updatedToast', { date: formatDate(data.date) }))
     showModal.value = false
   } else {
     const { data, error } = await props.onCreate({
@@ -191,26 +194,21 @@ const handleSubmit = async () => {
       return
     }
     if (!data) return
-    props.onNotify(`Đã tạo buổi chơi ${formatDate(data.date)}!`)
+    props.onNotify(t('adminSessions.addedToast', { date: formatDate(data.date) }))
     showModal.value = false
   }
 }
 
 const handleDelete = async (session: BatchSession) => {
   if (props.deletingId !== null || props.isSaving) return
-  if (
-    !confirm(
-      `Bạn có chắc chắn muốn xóa buổi chơi ngày ${formatDate(session.date)}? Điểm phạt offline (nếu có) sẽ được hoàn tác và các trận đấu thuộc buổi này sẽ tách khỏi buổi.`,
-    )
-  )
-    return
+  if (!confirm(t('adminSessions.deleteConfirm', { date: formatDate(session.date) }))) return
 
   const { deleted, error } = await props.onDelete(session._id)
   if (error) {
     props.onNotify(error, 'error')
     return
   }
-  if (deleted) props.onNotify(`Đã xóa buổi chơi ngày ${formatDate(session.date)}!`)
+  if (deleted) props.onNotify(t('adminSessions.deletedToast', { date: formatDate(session.date) }))
 }
 
 const openAddMatchForSession = (sessionId: string) => {
@@ -227,21 +225,20 @@ const openEditMatch = (match: MatchRecord) => {
 
 const handleDeleteMatch = async (match: MatchRecord) => {
   if (props.deletingId !== null || props.isSaving) return
-  const winners = match.winner_names?.join(' & ') ?? match.winner_name ?? ''
-  const losers = match.loser_names?.join(' & ') ?? match.loser_name ?? ''
-  if (
-    !confirm(
-      `Xóa trận ${winners} vs ${losers} (${match.score})? Điểm Elo đã cộng/trừ sẽ được hoàn tác.`,
-    )
-  )
-    return
+  const winners =
+    match.winner_names?.map(displayParticipantName).join(' & ') ??
+    (match.winner_name ? displayParticipantName(match.winner_name) : '')
+  const losers =
+    match.loser_names?.map(displayParticipantName).join(' & ') ??
+    (match.loser_name ? displayParticipantName(match.loser_name) : '')
+  if (!confirm(t('adminSeasons.deleteMatchConfirm', { winners, losers, score: match.score }))) return
 
   const { deleted, error } = await props.onDeleteMatch(match.id)
   if (error) {
     props.onNotify(error, 'error')
     return
   }
-  if (deleted) props.onNotify('Đã xóa trận đấu và hoàn tác Elo!')
+  if (deleted) props.onNotify(t('adminSeasons.deletedMatchToast'))
 }
 </script>
 
@@ -264,14 +261,14 @@ const handleDeleteMatch = async (match: MatchRecord) => {
           <input
             v-model="searchQuery"
             type="text"
-            placeholder="Tìm ghi chú, ngày, quý..."
+            :placeholder="t('adminSessions.searchPlaceholder')"
             class="w-full bg-slate-950 text-sm text-slate-100 pl-10 pr-9 py-2.5 rounded-xl border border-slate-700/80 placeholder-slate-500 focus:outline-none focus:border-lime-500/70" />
           <button
             v-if="searchQuery"
             type="button"
             @click="searchQuery = ''"
             class="absolute inset-y-0 right-0 px-3 text-slate-400 hover:text-slate-200 cursor-pointer"
-            aria-label="Xóa tìm kiếm">
+            :aria-label="t('common.clearSearch')">
             ✕
           </button>
         </div>
@@ -279,8 +276,8 @@ const handleDeleteMatch = async (match: MatchRecord) => {
         <select
           v-model="seasonFilter"
           class="bg-slate-950 border border-slate-700/80 text-sm font-semibold text-slate-200 px-3.5 py-2.5 rounded-xl focus:outline-none focus:border-lime-500/70">
-          <option value="all">Tất cả mùa giải</option>
-          <option value="none">Chưa gắn mùa giải</option>
+          <option value="all">{{ t('adminSessions.allSeasons') }}</option>
+          <option value="none">{{ t('adminSessions.noSeason') }}</option>
           <option v-for="season in seasons" :key="season._id" :value="season._id">
             {{ season.name }}
           </option>
@@ -295,7 +292,7 @@ const handleDeleteMatch = async (match: MatchRecord) => {
         <svg class="w-4 h-4 stroke-current" fill="none" stroke-width="2.6" viewBox="0 0 24 24">
           <path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15" />
         </svg>
-        <span>Thêm buổi chơi</span>
+        <span>{{ t('adminSessions.addButton') }}</span>
       </button>
     </div>
 
@@ -303,7 +300,7 @@ const handleDeleteMatch = async (match: MatchRecord) => {
     <div
       v-if="filteredSessions.length === 0"
       class="bg-slate-900/60 border border-slate-800 rounded-2xl py-12 text-center text-sm text-slate-400">
-      Không tìm thấy buổi chơi phù hợp.
+      {{ t('adminSessions.empty') }}
     </div>
 
     <!-- Desktop Table -->
@@ -314,12 +311,12 @@ const handleDeleteMatch = async (match: MatchRecord) => {
         <table class="w-full text-left border-collapse">
           <thead>
             <tr class="border-b border-slate-800 bg-slate-950/60 text-xs uppercase text-slate-400">
-              <th class="py-3.5 px-4 font-bold">Ngày &amp; Quý</th>
-              <th class="py-3.5 px-4 font-bold">Ghi chú</th>
-              <th class="py-3.5 px-4 font-bold">Mùa giải</th>
-              <th class="py-3.5 px-4 font-bold text-center">Số trận</th>
-              <th class="py-3.5 px-4 font-bold">Biến động Elo</th>
-              <th class="py-3.5 px-4 font-bold text-right">Thao tác</th>
+              <th class="py-3.5 px-4 font-bold">{{ t('adminSessions.colDateQuarter') }}</th>
+              <th class="py-3.5 px-4 font-bold">{{ t('adminSessions.colNote') }}</th>
+              <th class="py-3.5 px-4 font-bold">{{ t('adminSessions.colSeason') }}</th>
+              <th class="py-3.5 px-4 font-bold text-center">{{ t('adminSessions.colMatches') }}</th>
+              <th class="py-3.5 px-4 font-bold">{{ t('adminSessions.colEloChanges') }}</th>
+              <th class="py-3.5 px-4 font-bold text-right">{{ t('adminSessions.colActions') }}</th>
             </tr>
           </thead>
           <tbody class="divide-y divide-slate-800/80 text-sm">
@@ -356,7 +353,7 @@ const handleDeleteMatch = async (match: MatchRecord) => {
                 <td class="py-3.5 px-4 text-center font-mono font-bold text-slate-200">
                   <span
                     class="inline-block px-2.5 py-1 rounded-lg bg-slate-800/80 border border-slate-700/80 text-xs">
-                    {{ matchCountFor(session._id) }} trận
+                    {{ t('common.matchesCount', { count: matchCountFor(session._id) }) }}
                   </span>
                 </td>
                 <td class="py-3.5 px-4">
@@ -385,7 +382,7 @@ const handleDeleteMatch = async (match: MatchRecord) => {
                         offlineChangesFor(session).length === 0
                       "
                       class="text-xs text-slate-500">
-                      Chưa có thay đổi
+                      {{ t('adminSessions.noChanges') }}
                     </span>
                   </div>
                 </td>
@@ -396,7 +393,7 @@ const handleDeleteMatch = async (match: MatchRecord) => {
                       @click="openEditModal(session)"
                       :disabled="isSaving || deletingId !== null"
                       class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-blue-400 text-xs font-bold border border-slate-700 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed">
-                      Sửa
+                      {{ t('common.edit') }}
                     </button>
                     <button
                       type="button"
@@ -420,7 +417,7 @@ const handleDeleteMatch = async (match: MatchRecord) => {
                           fill="currentColor"
                           d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" />
                       </svg>
-                      <span>{{ deletingId === session._id ? 'Đang xóa...' : 'Xóa' }}</span>
+                      <span>{{ deletingId === session._id ? t('common.deleting') : t('common.delete') }}</span>
                     </button>
                   </div>
                 </td>
@@ -472,7 +469,7 @@ const handleDeleteMatch = async (match: MatchRecord) => {
 
         <div class="flex flex-wrap items-center gap-2 text-xs pl-6">
           <span class="px-2 py-0.5 rounded bg-slate-800 text-slate-300">
-            {{ matchCountFor(session._id) }} trận
+            {{ t('common.matchesCount', { count: matchCountFor(session._id) }) }}
           </span>
           <span
             v-if="session.season_id && seasonNameMap.get(session.season_id)"
@@ -492,7 +489,7 @@ const handleDeleteMatch = async (match: MatchRecord) => {
             @click="openEditModal(session)"
             :disabled="isSaving || deletingId !== null"
             class="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-blue-400 text-xs font-bold border border-slate-700 cursor-pointer disabled:opacity-50">
-            Sửa
+            {{ t('common.edit') }}
           </button>
           <button
             type="button"
@@ -516,7 +513,7 @@ const handleDeleteMatch = async (match: MatchRecord) => {
                 fill="currentColor"
                 d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" />
             </svg>
-            <span>{{ deletingId === session._id ? 'Đang xóa...' : 'Xóa' }}</span>
+            <span>{{ deletingId === session._id ? t('common.deleting') : t('common.delete') }}</span>
           </button>
         </div>
 
@@ -539,7 +536,7 @@ const handleDeleteMatch = async (match: MatchRecord) => {
         type="button"
         @click="loadMore"
         class="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-bold border border-slate-700 cursor-pointer active:scale-95 transition-all">
-        Xem thêm {{ remainingCount }} buổi chơi
+        {{ t('adminSessions.loadMore', { count: remainingCount }) }}
       </button>
     </div>
 
@@ -552,14 +549,14 @@ const handleDeleteMatch = async (match: MatchRecord) => {
         class="w-full max-w-lg max-h-[90vh] bg-slate-900 border border-slate-700 rounded-2xl shadow-2xl overflow-hidden flex flex-col">
         <div class="px-5 py-4 border-b border-slate-800 flex items-center justify-between shrink-0">
           <h3 class="text-base font-extrabold text-slate-100">
-            {{ isEditing ? 'Sửa buổi chơi' : 'Thêm buổi chơi mới' }}
+            {{ isEditing ? t('adminSessions.editTitle') : t('adminSessions.addTitle') }}
           </h3>
           <button
             type="button"
             @click="closeModal"
             :disabled="isSaving"
             class="w-8 h-8 rounded-full bg-slate-800 text-slate-300 hover:text-slate-100 flex items-center justify-center cursor-pointer disabled:opacity-50"
-            aria-label="Đóng">
+            :aria-label="t('common.close')">
             ✕
           </button>
         </div>
@@ -573,9 +570,9 @@ const handleDeleteMatch = async (match: MatchRecord) => {
 
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div class="space-y-1.5">
-              <label class="block text-xs uppercase font-bold text-slate-400 tracking-wider"
-                >Ngày diễn ra</label
-              >
+              <label class="block text-xs uppercase font-bold text-slate-400 tracking-wider">{{
+                t('adminSessions.dateLabel')
+              }}</label>
               <input
                 v-model="form.date"
                 type="date"
@@ -583,13 +580,13 @@ const handleDeleteMatch = async (match: MatchRecord) => {
             </div>
 
             <div class="space-y-1.5">
-              <label class="block text-xs uppercase font-bold text-slate-400 tracking-wider"
-                >Mùa giải</label
-              >
+              <label class="block text-xs uppercase font-bold text-slate-400 tracking-wider">{{
+                t('adminSessions.seasonLabel')
+              }}</label>
               <select
                 v-model="form.season_id"
                 class="w-full bg-slate-950 border border-slate-700/80 text-sm font-medium text-slate-100 px-3.5 py-2.5 rounded-xl focus:outline-none focus:border-lime-500/70">
-                <option :value="null">Không thuộc mùa giải nào</option>
+                <option :value="null">{{ t('adminSessions.noSeasonOption') }}</option>
                 <option v-for="season in seasons" :key="season._id" :value="season._id">
                   {{ season.name }}
                 </option>
@@ -598,24 +595,24 @@ const handleDeleteMatch = async (match: MatchRecord) => {
           </div>
 
           <div class="space-y-1.5">
-            <label class="block text-xs uppercase font-bold text-slate-400 tracking-wider"
-              >Ghi chú buổi chơi</label
-            >
+            <label class="block text-xs uppercase font-bold text-slate-400 tracking-wider">{{
+              t('adminSessions.noteLabel')
+            }}</label>
             <input
               v-model="form.note"
               type="text"
-              placeholder="Mặc định: Buổi chơi dd/mm/yyyy"
+              :placeholder="t('adminSessions.notePlaceholder')"
               class="w-full bg-slate-950 text-sm text-slate-100 px-3.5 py-2.5 rounded-xl border border-slate-700/80 placeholder-slate-500 focus:outline-none focus:border-lime-500/70" />
           </div>
 
           <div class="space-y-2">
             <div class="flex items-center justify-between">
               <label class="block text-xs uppercase font-bold text-slate-400 tracking-wider">
-                Tuyển thủ Offline (−0.25 Elo)
+                {{ t('adminSessions.offlinePlayersLabel') }}
               </label>
-              <span class="text-xs text-slate-500"
-                >Đã chọn: {{ form.offlinePlayerIds.length }}</span
-              >
+              <span class="text-xs text-slate-500">{{
+                t('adminSessions.selectedCount', { count: form.offlinePlayerIds.length })
+              }}</span>
             </div>
             <div class="flex flex-wrap gap-2">
               <button
@@ -640,7 +637,7 @@ const handleDeleteMatch = async (match: MatchRecord) => {
               @click="closeModal"
               :disabled="isSaving"
               class="px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-sm font-bold cursor-pointer disabled:opacity-50">
-              Hủy
+              {{ t('common.cancel') }}
             </button>
             <button
               type="submit"
@@ -660,7 +657,11 @@ const handleDeleteMatch = async (match: MatchRecord) => {
                   d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" />
               </svg>
               <span>{{
-                isSaving ? 'Đang lưu...' : isEditing ? 'Lưu thay đổi' : 'Thêm buổi chơi'
+                isSaving
+                  ? t('common.saving')
+                  : isEditing
+                    ? t('common.saveChanges')
+                    : t('adminSessions.addButton')
               }}</span>
             </button>
           </div>

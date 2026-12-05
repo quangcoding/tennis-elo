@@ -2,7 +2,7 @@
 import { ref, computed, defineAsyncComponent, nextTick, onMounted, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import type { MatchRecord, Player } from '@/domain/types'
-import { GUEST_NAME, isGuestId, makeGuestId } from '@/domain/constants'
+import { isGuestId, makeGuestId } from '@/domain/constants'
 import {
   formatDate,
   formatMonthYear,
@@ -11,14 +11,17 @@ import {
 } from '@/services/format'
 import { compressAvatarToBase64 } from '@/services/image'
 import PlayerAvatar from '@/components/PlayerAvatar.vue'
+import LanguageSwitcher from '@/components/LanguageSwitcher.vue'
 import { useAdminAuth } from '@/composables/useAdminAuth'
 import { useInfiniteList } from '@/composables/useInfiniteList'
 import { useLeaderboard, type MatchSuccess } from '@/composables/useLeaderboard'
+import { useI18n } from '@/i18n'
 
 const AdminPinPad = defineAsyncComponent(() => import('@/components/AdminPinPad.vue'))
 
 const route = useRoute()
 const router = useRouter()
+const { t, displayParticipantName } = useI18n()
 const isDev = import.meta.env.DEV
 const {
   isAuthenticated: isAdmin,
@@ -197,12 +200,12 @@ const closeAdminLoginModal = () => {
 const submitAdminPin = (pin: string) => {
   adminPinError.value = ''
   if (!loginAdmin(pin)) {
-    adminPinError.value = 'Mã PIN không đúng, vui lòng thử lại.'
+    adminPinError.value = t('home.adminPinWrong')
     adminPinErrorKey.value += 1
     return
   }
   showAdminLoginModal.value = false
-  showToast('Đã đăng nhập quyền Admin (hiệu lực 24 giờ)!')
+  showToast(t('home.adminLoginSuccess'))
 
   const redirectTarget = route.query.redirect
   if (typeof redirectTarget === 'string' && redirectTarget.startsWith('/')) {
@@ -221,7 +224,7 @@ const handleAdminLogout = () => {
   showAddMatchModal.value = false
   showAvatarActionSheet.value = false
   showEditProfileModal.value = false
-  showToast('Đã đăng xuất khỏi quyền Admin.')
+  showToast(t('home.adminLogoutSuccess'))
 }
 
 // Toggle a player in the winner/loser selection (max 2 per side)
@@ -256,7 +259,9 @@ const removeLoser = (id: string) => {
   loserIds.value = loserIds.value.filter((x) => x !== id)
 }
 const getParticipantName = (id: string) =>
-  isGuestId(id) ? GUEST_NAME : (players.value.find((p) => p._id === id)?.name.split(' ').pop() ?? '')
+  isGuestId(id)
+    ? t('common.guest')
+    : (players.value.find((p) => p._id === id)?.name.split(' ').pop() ?? '')
 
 const submitMatch = async () => {
   if (matchSubmitLoading.value) return
@@ -283,12 +288,7 @@ const closeAddMatchModal = () => {
 
 const resetToDefault = async () => {
   if (resetLoading.value) return
-  if (
-    !confirm(
-      'Bạn có chắc muốn đặt lại dữ liệu mặc định ban đầu không? Toàn bộ lịch sử thêm mới sẽ bị xóa.',
-    )
-  )
-    return
+  if (!confirm(t('home.resetConfirm'))) return
   await resetStore()
   showDetailModal.value = false
   showAddMatchModal.value = false
@@ -335,7 +335,7 @@ const handleSaveProfile = async () => {
   if (player) {
     activePlayer.value = player
     showEditProfileModal.value = false
-    setAvatarFeedback('Đã cập nhật hồ sơ tay vợt!')
+    setAvatarFeedback(t('home.profileUpdated'))
   }
 }
 
@@ -369,10 +369,10 @@ const handleAvatarFileSelected = async (event: Event) => {
     }
     if (player) {
       activePlayer.value = player
-      setAvatarFeedback('Đã cập nhật ảnh đại diện!')
+      setAvatarFeedback(t('home.avatarUpdated'))
     }
   } catch (err) {
-    const msg = err instanceof Error ? err.message : 'Không thể xử lý ảnh đại diện.'
+    const msg = err instanceof Error ? err.message : t('home.avatarProcessError')
     setAvatarFeedback(msg, 'error')
   }
 }
@@ -380,7 +380,7 @@ const handleAvatarFileSelected = async (event: Event) => {
 const handleRemoveAvatar = async () => {
   if (!activePlayer.value || !isAdmin.value || !checkAuth() || avatarUpdating.value) return
   showAvatarActionSheet.value = false
-  if (!confirm(`Xóa ảnh đại diện của ${activePlayer.value.name}?`)) return
+  if (!confirm(t('home.avatarRemoveConfirm', { name: activePlayer.value.name }))) return
   const { player, error } = await updatePlayerAvatar(activePlayer.value._id, null)
   if (error) {
     setAvatarFeedback(error, 'error')
@@ -388,7 +388,7 @@ const handleRemoveAvatar = async () => {
   }
   if (player) {
     activePlayer.value = player
-    setAvatarFeedback('Đã xóa ảnh đại diện!')
+    setAvatarFeedback(t('home.avatarRemoved'))
   }
 }
 
@@ -413,7 +413,7 @@ const handleConfirmDayUpdate = async () => {
     showToast(error, 'error')
     return
   }
-  if (success) showToast('Đã cập nhật Elo thành công!')
+  if (success) showToast(t('home.eloUpdateSuccess'))
 }
 
 const handleCancelMatch = async (matchId: string) => {
@@ -423,7 +423,7 @@ const handleCancelMatch = async (matchId: string) => {
     showToast(error, 'error')
     return
   }
-  if (success) showToast('Đã hủy bỏ trận đấu!')
+  if (success) showToast(t('home.matchCancelled'))
 }
 
 // --- Player detail view helpers (pure, based on activePlayer/matches) ---
@@ -438,8 +438,12 @@ const playerMatchHistory = computed(() => {
     .sort((a, b) => new Date(b.played_at).getTime() - new Date(a.played_at).getTime())
 })
 
-const getMatchWinnerNames = (m: MatchRecord) => m.winner_names?.join(' & ') ?? m.winner_name ?? ''
-const getMatchLoserNames = (m: MatchRecord) => m.loser_names?.join(' & ') ?? m.loser_name ?? ''
+const getMatchWinnerNames = (m: MatchRecord) =>
+  m.winner_names?.map(displayParticipantName).join(' & ') ??
+  (m.winner_name ? displayParticipantName(m.winner_name) : '')
+const getMatchLoserNames = (m: MatchRecord) =>
+  m.loser_names?.map(displayParticipantName).join(' & ') ??
+  (m.loser_name ? displayParticipantName(m.loser_name) : '')
 const isPlayerWinner = (m: MatchRecord, playerId: string) =>
   m.winner_ids ? m.winner_ids.includes(playerId) : m.winner_id === playerId
 
@@ -452,9 +456,10 @@ const getPlayerTeammateNames = (m: MatchRecord, playerId: string): string => {
   const partners: string[] = []
   teamIds.forEach((id, idx) => {
     if (id === playerId) return
-    const name =
+    const rawName =
       teamNames?.[idx]?.trim() ||
-      (isGuestId(id) ? GUEST_NAME : (players.value.find((p) => p._id === id)?.name ?? ''))
+      (isGuestId(id) ? t('common.guest') : (players.value.find((p) => p._id === id)?.name ?? ''))
+    const name = rawName ? displayParticipantName(rawName) : ''
     if (name) partners.push(name)
   })
   return partners.join(' & ')
@@ -493,39 +498,39 @@ const playerAchievements = computed<PlayerTournamentAchievement[]>(() => {
       (b.held_date ?? '').localeCompare(a.held_date ?? '') ||
       (b.created_at ?? '').localeCompare(a.created_at ?? ''),
   )
-  for (const t of sorted) {
+  for (const tour of sorted) {
     const awards: TournamentAwardKind[] = []
     let partnerName: string | null = null
 
-    if (t.first_place_ids?.includes(playerId)) {
+    if (tour.first_place_ids?.includes(playerId)) {
       awards.push('first')
-      if (t.type === 'doubles') {
-        partnerName = getPartnerName(t.first_place_ids, t.first_place_names ?? [], playerId)
+      if (tour.type === 'doubles') {
+        partnerName = getPartnerName(tour.first_place_ids, tour.first_place_names ?? [], playerId)
       }
     }
-    if (t.second_place_ids?.includes(playerId)) {
+    if (tour.second_place_ids?.includes(playerId)) {
       awards.push('second')
-      if (t.type === 'doubles' && !partnerName) {
-        partnerName = getPartnerName(t.second_place_ids, t.second_place_names ?? [], playerId)
+      if (tour.type === 'doubles' && !partnerName) {
+        partnerName = getPartnerName(tour.second_place_ids, tour.second_place_names ?? [], playerId)
       }
     }
-    if (t.third_place_ids?.includes(playerId)) {
+    if (tour.third_place_ids?.includes(playerId)) {
       awards.push('third')
-      if (t.type === 'doubles' && !partnerName) {
-        partnerName = getPartnerName(t.third_place_ids, t.third_place_names ?? [], playerId)
+      if (tour.type === 'doubles' && !partnerName) {
+        partnerName = getPartnerName(tour.third_place_ids, tour.third_place_names ?? [], playerId)
       }
     }
-    if (t.mvp_id === playerId) {
+    if (tour.mvp_id === playerId) {
       awards.push('mvp')
     }
 
     if (awards.length > 0) {
       result.push({
-        tournamentId: t._id,
-        name: t.name?.trim() || 'Giải đấu',
-        heldDate: t.held_date ?? null,
-        location: t.location?.trim() || '',
-        type: t.type ?? null,
+        tournamentId: tour._id,
+        name: tour.name?.trim() || t('playerDetail.defaultTournamentName'),
+        heldDate: tour.held_date ?? null,
+        location: tour.location?.trim() || '',
+        type: tour.type ?? null,
         awards,
         partnerName,
       })
@@ -553,12 +558,12 @@ const playerAchievementSummary = computed(() => {
   return counts
 })
 
-const AWARD_META: Record<TournamentAwardKind, { icon: string; label: string }> = {
-  first: { icon: '🥇', label: 'Giải nhất' },
-  second: { icon: '🥈', label: 'Giải nhì' },
-  third: { icon: '🥉', label: 'Giải ba' },
-  mvp: { icon: '⭐', label: 'MVP' },
-}
+const AWARD_META = computed<Record<TournamentAwardKind, { icon: string; label: string }>>(() => ({
+  first: { icon: '🥇', label: t('playerDetail.awardFirst') },
+  second: { icon: '🥈', label: t('playerDetail.awardSecond') },
+  third: { icon: '🥉', label: t('playerDetail.awardThird') },
+  mvp: { icon: '⭐', label: t('playerDetail.awardMvp') },
+}))
 
 // SVG Chart Path Calculations
 const chartPoints = computed(() => {
@@ -656,10 +661,13 @@ const svgAreaPath = computed(() => {
         </div>
         <!-- Header Action Buttons -->
         <div class="flex items-center space-x-2 shrink-0">
+          <!-- Language Switcher (VI / EN) -->
+          <LanguageSwitcher />
+
           <!-- Admin Login / Admin Panel Button -->
           <button v-if="!isAdmin" type="button" @click="openAdminLoginModal"
             class="min-w-11 min-h-11 px-3 rounded-xl bg-slate-800/90 hover:bg-slate-700 active:scale-95 text-slate-300 hover:text-lime-400 transition-all border border-slate-700/70 flex items-center justify-center gap-1.5 text-xs font-bold cursor-pointer"
-            title="Đăng nhập Admin">
+            :title="t('home.adminLogin')">
             <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
               <path stroke-linecap="round" stroke-linejoin="round"
                 d="M16.5 10.5V6.75a4.5 4.5 0 10-9 0v3.75m-.75 11.25h10.5a2.25 2.25 0 002.25-2.25v-6.75a2.25 2.25 0 00-2.25-2.25H6.75a2.25 2.25 0 00-2.25 2.25v6.75a2.25 2.25 0 002.25 2.25z" />
@@ -669,7 +677,7 @@ const svgAreaPath = computed(() => {
           <template v-else>
             <button type="button" @click="router.push('/admin')"
               class="min-w-11 min-h-11 px-3 rounded-xl bg-lime-500/15 hover:bg-lime-500/25 active:scale-95 text-lime-400 hover:text-lime-300 transition-all border border-lime-500/30 flex items-center justify-center gap-1.5 text-xs font-bold cursor-pointer"
-              title="Mở trang quản trị Admin">
+              :title="t('home.openAdmin')">
               <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round"
                   d="M9 12.75L11.25 15 15 9.75m-3-7.036A11.959 11.959 0 013.598 6 11.99 11.99 0 003 9.749c0 5.592 3.824 10.29 9 11.623 5.176-1.332 9-6.03 9-11.622 0-1.31-.21-2.571-.598-3.751h-.152c-3.196 0-6.1-1.248-8.25-3.285z" />
@@ -678,7 +686,7 @@ const svgAreaPath = computed(() => {
             </button>
             <button type="button" @click="handleAdminLogout"
               class="w-11 h-11 rounded-xl bg-slate-800/90 hover:bg-red-900/40 active:scale-95 text-slate-300 hover:text-red-400 transition-all border border-slate-700/60 flex items-center justify-center cursor-pointer"
-              title="Đăng xuất Admin" aria-label="Đăng xuất Admin">
+              :title="t('home.adminLogout')" :aria-label="t('home.adminLogout')">
               <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round"
                   d="M15.75 9V5.25A2.25 2.25 0 0013.5 3h-6a2.25 2.25 0 00-2.25 2.25v13.5A2.25 2.25 0 007.5 21h6a2.25 2.25 0 002.25-2.25V15m3 0l3-3m0 0l-3-3m3 3H9" />
@@ -689,7 +697,7 @@ const svgAreaPath = computed(() => {
           <!-- Reset DB Action Button (dev only to protect production data) -->
           <button v-if="isDev" type="button" @click="resetToDefault" :disabled="resetLoading"
             class="w-11 h-11 rounded-xl bg-slate-800/90 hover:bg-slate-700 active:scale-95 text-slate-300 hover:text-red-400 transition-all border border-slate-700/60 flex items-center justify-center cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed disabled:active:scale-100"
-            title="Đặt lại dữ liệu mặc định (chỉ môi trường dev)">
+            :title="t('home.resetDevTitle')">
             <!-- Refresh Icon -->
             <svg class="w-5 h-5" :class="{ 'animate-spin': resetLoading }" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
               <path stroke-linecap="round" stroke-linejoin="round"
@@ -731,11 +739,11 @@ const svgAreaPath = computed(() => {
                       d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
                   </svg>
                 </span>
-                <input v-model="searchQuery" type="text" placeholder="Tìm tay vợt..."
+                <input v-model="searchQuery" type="text" :placeholder="t('home.searchPlaceholder')"
                   class="w-full h-10 bg-slate-950/95 text-sm text-slate-100 pl-9 pr-8 rounded-xl border border-slate-700/80 placeholder-slate-500 focus:outline-none focus:border-lime-500/70 transition-colors" />
                 <button v-if="searchQuery" type="button" @click="searchQuery = ''"
                   class="absolute inset-y-0 right-0 flex items-center justify-center w-8 text-slate-400 hover:text-slate-200 cursor-pointer"
-                  aria-label="Xóa tìm kiếm">
+                  :aria-label="t('common.clearSearch')">
                   <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
                     <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
                   </svg>
@@ -749,12 +757,12 @@ const svgAreaPath = computed(() => {
                       d="M3 4h13M3 8h9m-9 4h6m4 0l4-4m0 0l4 4m-4-4v12" />
                   </svg>
                 </span>
-                <select v-model="sortBy" aria-label="Sắp xếp"
+                <select v-model="sortBy" :aria-label="t('home.sortLabel')"
                   class="h-10 bg-slate-950 border border-slate-700/80 text-xs font-bold text-slate-200 pl-7 pr-6 rounded-xl appearance-none focus:outline-none focus:border-lime-500/70 cursor-pointer">
-                  <option value="rank_desc">Elo cao</option>
-                  <option value="rank_asc">Elo thấp</option>
-                  <option value="name">Tên A-Z</option>
-                  <option value="improvement">Tiến bộ</option>
+                  <option value="rank_desc">{{ t('home.sortEloDesc') }}</option>
+                  <option value="rank_asc">{{ t('home.sortEloAsc') }}</option>
+                  <option value="name">{{ t('home.sortName') }}</option>
+                  <option value="improvement">{{ t('home.sortImprovement') }}</option>
                 </select>
                 <span class="absolute inset-y-0 right-2 flex items-center pointer-events-none text-slate-500">
                   <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24">
@@ -771,7 +779,7 @@ const svgAreaPath = computed(() => {
               class="bg-slate-950/95 border border-slate-700/80 rounded-xl p-1 flex items-center justify-between gap-2">
               <button type="button" @click="shiftSelectedMonth(-1)"
                 class="w-9 h-9 rounded-lg bg-slate-900 hover:bg-slate-800 active:scale-95 text-slate-300 hover:text-lime-400 flex items-center justify-center transition-all cursor-pointer shrink-0"
-                aria-label="Tháng trước">
+                :aria-label="t('home.prevMonth')">
                 <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
                   <path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7" />
                 </svg>
@@ -783,17 +791,17 @@ const svgAreaPath = computed(() => {
                 </span>
                 <span v-if="selectedMonth === toLocalMonthString()"
                   class="px-2 py-0.5 rounded-full bg-lime-500/15 border border-lime-500/30 text-[10px] font-bold text-lime-400 shrink-0">
-                  Hiện tại
+                  {{ t('home.currentMonth') }}
                 </span>
                 <button v-else type="button" @click="resetToCurrentMonth"
                   class="px-2 py-0.5 rounded-full bg-slate-800 hover:bg-slate-700 text-[10px] font-bold text-lime-400 cursor-pointer shrink-0">
-                  Tháng này
+                  {{ t('home.thisMonth') }}
                 </button>
               </div>
 
               <button type="button" @click="shiftSelectedMonth(1)"
                 class="w-9 h-9 rounded-lg bg-slate-900 hover:bg-slate-800 active:scale-95 text-slate-300 hover:text-lime-400 flex items-center justify-center transition-all cursor-pointer shrink-0"
-                aria-label="Tháng sau">
+                :aria-label="t('home.nextMonth')">
                 <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
                   <path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7" />
                 </svg>
@@ -834,7 +842,7 @@ const svgAreaPath = computed(() => {
           </div>
 
           <div v-else-if="filteredPlayers.length === 0" class="text-center py-12 text-slate-400 text-sm">
-            Không tìm thấy tay vợt phù hợp
+            {{ t('home.noPlayersFound') }}
           </div>
 
           <div v-for="player in filteredPlayers" :key="player._id" @click="openPlayerDetails(player)"
@@ -859,12 +867,15 @@ const svgAreaPath = computed(() => {
               <div class="min-w-0">
                 <h4 class="text-base font-bold text-slate-100 truncate">{{ player.name }}</h4>
                 <p class="text-xs text-slate-400 mt-0.5 font-medium">
-                  {{ player.matches_played }} trận • Thắng
                   {{
-                    player.matches_played > 0
-                      ? Math.round((player.wins / player.matches_played) * 100)
-                      : 0
-                  }}%
+                    t('home.matchesWinRate', {
+                      matches: player.matches_played,
+                      rate:
+                        player.matches_played > 0
+                          ? Math.round((player.wins / player.matches_played) * 100)
+                          : 0,
+                    })
+                  }}
                 </p>
               </div>
             </div>
@@ -916,9 +927,9 @@ const svgAreaPath = computed(() => {
           <div v-else-if="!monthlyStats.hasActivity"
             class="bg-slate-900/60 border border-slate-800 rounded-2xl py-12 px-4 text-center space-y-1.5">
             <p class="text-slate-300 text-sm font-bold">
-              Chưa có trận đấu hoặc biến động Elo nào trong {{ formatMonthYear(selectedMonth) }}
+              {{ t('home.noMonthlyActivity', { month: formatMonthYear(selectedMonth) }) }}
             </p>
-            <p class="text-xs text-slate-500">Chọn tháng khác ở phía trên để xem lại lịch sử.</p>
+            <p class="text-xs text-slate-500">{{ t('home.selectAnotherMonth') }}</p>
           </div>
 
           <template v-else>
@@ -927,18 +938,27 @@ const svgAreaPath = computed(() => {
               class="bg-slate-900/90 border border-slate-800 rounded-2xl p-3.5 flex items-center justify-between gap-3">
               <div class="text-xs text-slate-300 space-y-0.5">
                 <p class="font-bold text-slate-100">
-                  {{ monthlyStats.totalMatches }} trận · {{ monthlyStats.activePlayers }} tay vợt tham gia
+                  {{
+                    t('home.monthlySummary', {
+                      matches: monthlyStats.totalMatches,
+                      players: monthlyStats.activePlayers,
+                    })
+                  }}
                 </p>
                 <p v-if="monthlyStats.topGainer && monthlyStats.topGainer.eloGain > 0"
                   class="text-lime-400 font-semibold">
-                  Dẫn đầu: {{ monthlyStats.topGainer.player.name }}
-                  (+{{ monthlyStats.topGainer.eloGain.toFixed(2) }})
+                  {{
+                    t('home.monthlyLeader', {
+                      name: monthlyStats.topGainer.player.name,
+                      gain: monthlyStats.topGainer.eloGain.toFixed(2),
+                    })
+                  }}
                 </p>
-                <p v-else class="text-slate-400">Xếp hạng theo mức tăng Elo trong tháng</p>
+                <p v-else class="text-slate-400">{{ t('home.monthlyRankingHint') }}</p>
               </div>
               <span
                 class="px-2.5 py-1 rounded-xl bg-lime-500/15 border border-lime-500/30 text-lime-400 text-xs font-extrabold shrink-0">
-                Top Gain
+                {{ t('home.topGainBadge') }}
               </span>
             </div>
 
@@ -965,9 +985,14 @@ const svgAreaPath = computed(() => {
                 <div class="min-w-0">
                   <h4 class="text-base font-bold text-slate-100 truncate">{{ item.player.name }}</h4>
                   <p class="text-xs text-slate-400 mt-0.5 font-medium">
-                    {{ item.matchesPlayed }} trận • {{ item.wins }}T - {{ item.losses }}B<span
-                      v-if="item.offlineCount > 0" class="text-amber-400">
-                      • {{ item.offlineCount }} off</span>
+                    {{
+                      t('home.monthlyPlayerStats', {
+                        matches: item.matchesPlayed,
+                        wins: item.wins,
+                        losses: item.losses,
+                      })
+                    }}<span v-if="item.offlineCount > 0" class="text-amber-400">
+                      {{ t('home.monthlyPlayerOffline', { count: item.offlineCount }) }}</span>
                   </p>
                 </div>
               </div>
@@ -996,9 +1021,9 @@ const svgAreaPath = computed(() => {
         <div v-if="currentTab === 'matches'" class="px-4 pt-3 pb-6 space-y-4">
           <div class="flex justify-between items-center">
             <h3 class="text-xs uppercase font-bold text-slate-400 tracking-wider">
-              Lịch sử kết quả
+              {{ t('home.resultHistory') }}
             </h3>
-            <span class="text-xs text-slate-400 font-semibold">Mới nhất trước</span>
+            <span class="text-xs text-slate-400 font-semibold">{{ t('home.newestFirst') }}</span>
           </div>
 
           <div v-if="secondaryLoading && !secondaryLoaded" class="space-y-3">
@@ -1010,7 +1035,7 @@ const svgAreaPath = computed(() => {
           </div>
 
           <div v-else-if="matches.length === 0" class="text-center py-12 text-slate-400 text-sm">
-            Chưa có trận đấu nào được ghi nhận.
+            {{ t('home.noMatchesYet') }}
           </div>
 
           <!-- Grouped by play day (mỗi ngày = 1 buổi), progressively loaded -->
@@ -1020,9 +1045,9 @@ const svgAreaPath = computed(() => {
               <div class="flex items-center space-x-3 pt-2">
                 <div class="flex-1 h-px bg-slate-800"></div>
                 <span class="text-xs font-extrabold text-lime-400 uppercase tracking-wider">
-                  Buổi {{ day.label }}
+                  {{ t('home.sessionDayLabel', { date: day.label }) }}
                 </span>
-                <span class="text-xs text-slate-400 font-bold">{{ day.matches.length }} trận</span>
+                <span class="text-xs text-slate-400 font-bold">{{ t('common.matchesCount', { count: day.matches.length }) }}</span>
                 <div class="flex-1 h-px bg-slate-800"></div>
               </div>
 
@@ -1075,7 +1100,7 @@ const svgAreaPath = computed(() => {
             <div v-if="hasMoreMatchDays" ref="matchesSentinelRef" class="pt-2 text-center">
               <button type="button" @click="loadMoreMatchDays"
                 class="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-bold border border-slate-700 cursor-pointer active:scale-95 transition-all">
-                Xem thêm {{ remainingMatchDays }} buổi cũ hơn
+                {{ t('home.loadMoreDays', { count: remainingMatchDays }) }}
               </button>
             </div>
           </template>
@@ -1097,7 +1122,7 @@ const svgAreaPath = computed(() => {
             <path stroke-linecap="round" stroke-linejoin="round"
               d="M12 15v5m-3 0h6M21 8a3 3 0 00-3-3H6a3 3 0 00-3 3v2a3 3 0 003 3h12a3 3 0 003-3V8z" />
           </svg>
-          <span class="text-xs font-bold tracking-wide">Hạng</span>
+          <span class="text-xs font-bold tracking-wide">{{ t('nav.rank') }}</span>
         </button>
 
         <!-- Monthly Top Gain Elo Tab trigger -->
@@ -1112,13 +1137,13 @@ const svgAreaPath = computed(() => {
             <path stroke-linecap="round" stroke-linejoin="round"
               d="M2.25 18L9 11.25l4.306 4.307a11.95 11.95 0 015.814-5.519l2.74-1.22m0 0l-5.94-2.28m5.94 2.28l-2.28 5.941" />
           </svg>
-          <span class="text-xs font-bold tracking-wide">Top Tháng</span>
+          <span class="text-xs font-bold tracking-wide">{{ t('nav.topMonth') }}</span>
         </button>
 
         <!-- Dynamic Action Plus Button (FAB) — Admin only -->
         <button v-if="isAdmin" type="button" @click="showFabMenu ? (showFabMenu = false) : openFabMenu()"
           class="w-14 h-14 rounded-full bg-gradient-to-tr from-lime-400 to-emerald-500 text-slate-950 flex items-center justify-center shadow-xl shadow-lime-500/25 -translate-y-4 hover:scale-105 active:scale-95 transition-all focus:outline-none cursor-pointer relative z-40 shrink-0"
-          aria-label="Ghi nhận nhanh">
+          :aria-label="t('nav.quickAdd')">
           <!-- Plus Icon -->
           <svg class="w-7 h-7 stroke-current transition-transform"
             :class="showFabMenu ? 'rotate-45' : ''" fill="none" stroke-width="3" viewBox="0 0 24 24">
@@ -1138,7 +1163,7 @@ const svgAreaPath = computed(() => {
             <path stroke-linecap="round" stroke-linejoin="round"
               d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2" />
           </svg>
-          <span class="text-xs font-bold tracking-wide">Trận đấu</span>
+          <span class="text-xs font-bold tracking-wide">{{ t('nav.matches') }}</span>
         </button>
       </nav>
 
@@ -1153,10 +1178,10 @@ const svgAreaPath = computed(() => {
 
           <!-- Sheet Header -->
           <div class="px-5 pb-3 flex justify-between items-center shrink-0">
-            <h2 class="text-lg font-extrabold text-slate-100">Ghi nhận nhanh</h2>
+            <h2 class="text-lg font-extrabold text-slate-100">{{ t('home.quickAddTitle') }}</h2>
             <button @click="showFabMenu = false"
               class="w-10 h-10 rounded-full bg-slate-800 text-slate-300 hover:text-slate-100 flex items-center justify-center cursor-pointer active:scale-95"
-              aria-label="Đóng">
+              :aria-label="t('common.close')">
               <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
               </svg>
@@ -1181,15 +1206,15 @@ const svgAreaPath = computed(() => {
           <div class="flex-1 px-5 space-y-5">
             <div class="space-y-3">
               <div>
-                <label class="block text-xs uppercase font-bold text-slate-400 tracking-wider mb-1.5">Ngày diễn ra</label>
+                <label class="block text-xs uppercase font-bold text-slate-400 tracking-wider mb-1.5">{{ t('home.matchDate') }}</label>
                 <input v-model="matchDate" type="date"
                   class="w-full bg-slate-950 text-base text-slate-100 px-3.5 py-3 rounded-xl border border-slate-700/80 focus:outline-none focus:border-lime-500/70" />
               </div>
               <div>
-                <label class="block text-xs uppercase font-bold text-slate-400 tracking-wider mb-1.5">Mùa giải</label>
+                <label class="block text-xs uppercase font-bold text-slate-400 tracking-wider mb-1.5">{{ t('home.season') }}</label>
                 <select v-model="matchSeasonId"
                   class="w-full bg-slate-950 border border-slate-700/80 text-base font-medium text-slate-100 px-3.5 py-3 rounded-xl appearance-none focus:outline-none focus:border-lime-500/70">
-                  <option :value="null">Không có mùa giải</option>
+                  <option :value="null">{{ t('home.noSeason') }}</option>
                   <option v-for="season in seasons" :key="season._id" :value="season._id">
                     {{ season.name }}
                   </option>
@@ -1202,22 +1227,23 @@ const svgAreaPath = computed(() => {
               <svg class="w-5 h-5 stroke-current" fill="none" stroke-width="3" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15" />
               </svg>
-              <span>Ghi nhận trận đấu</span>
+              <span>{{ t('home.recordMatch') }}</span>
             </button>
 
             <!-- List 1: per-player stats for the selected day -->
             <div class="pt-4 border-t border-slate-800">
-              <p class="text-xs uppercase font-bold text-slate-400 tracking-wider mb-2.5">Thống kê buổi
-                ({{ formatDate(matchDate) }})</p>
+              <p class="text-xs uppercase font-bold text-slate-400 tracking-wider mb-2.5">
+                {{ t('home.sessionStatsTitle', { date: formatDate(matchDate) }) }}
+              </p>
               <div class="space-y-2">
                 <div v-for="entry in matchDayEntries" :key="entry.player_id"
                   class="flex items-center justify-between text-sm px-3.5 py-2.5 rounded-xl"
                   :class="entry.games_played > 0 ? 'bg-slate-950' : 'opacity-55 bg-slate-950/50'">
                   <span class="font-bold text-slate-100 truncate pr-2">{{ entry.name }}</span>
                   <span class="font-mono text-sm text-slate-300 shrink-0">
-                    {{ entry.games_played }} trận ·
-                    <span class="text-emerald-400 font-bold">{{ entry.wins }}T</span> ·
-                    <span class="text-red-400 font-bold">{{ entry.losses }}B</span>
+                    {{ t('common.matchesCount', { count: entry.games_played }) }} ·
+                    <span class="text-emerald-400 font-bold">{{ entry.wins }}{{ t('common.winShort') }}</span> ·
+                    <span class="text-red-400 font-bold">{{ entry.losses }}{{ t('common.lossShort') }}</span>
                   </span>
                 </div>
               </div>
@@ -1225,16 +1251,16 @@ const svgAreaPath = computed(() => {
 
             <!-- List 2: match history for the selected day -->
             <div class="pt-4 border-t border-slate-800">
-              <p class="text-xs uppercase font-bold text-slate-400 tracking-wider mb-2.5">Lịch sử trận đấu hôm nay</p>
+              <p class="text-xs uppercase font-bold text-slate-400 tracking-wider mb-2.5">{{ t('home.todayMatchHistory') }}</p>
               <div v-if="matchDayHistory.length === 0" class="text-sm text-slate-400 px-1">
-                Chưa có trận nào được ghi nhận.
+                {{ t('home.noMatchesRecorded') }}
               </div>
               <div v-else class="space-y-2">
                 <div v-for="m in matchDayHistory" :key="m.id"
                   class="text-sm px-3.5 py-3 rounded-xl bg-slate-950 flex items-center justify-between gap-2">
                   <div class="min-w-0 leading-snug">
                     <span class="text-emerald-400 font-bold">{{ getMatchWinnerNames(m) }}</span>
-                    <span class="text-slate-400"> thắng </span>
+                    <span class="text-slate-400"> {{ t('common.beats') }} </span>
                     <span class="text-red-400 font-bold">{{ getMatchLoserNames(m) }}</span>
                   </div>
                   <div class="flex items-center space-x-2 shrink-0">
@@ -1242,7 +1268,7 @@ const svgAreaPath = computed(() => {
                     <button type="button" @click="handleCancelMatch(m.id)"
                       :disabled="cancellingMatchId !== null || matchUpdateLoading"
                       class="w-10 h-10 rounded-xl bg-slate-900 hover:bg-red-900/40 active:scale-95 text-slate-400 hover:text-red-400 transition-colors border border-slate-700/80 flex items-center justify-center cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed disabled:active:scale-100"
-                      title="Hủy bỏ trận đấu" aria-label="Hủy bỏ trận đấu">
+                      :title="t('home.cancelMatch')" :aria-label="t('home.cancelMatch')">
                       <svg v-if="cancellingMatchId === m.id" class="w-4 h-4 animate-spin" fill="none" viewBox="0 0 24 24">
                         <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
                         <path class="opacity-75" fill="currentColor"
@@ -1283,7 +1309,7 @@ const svgAreaPath = computed(() => {
               <svg v-else class="w-5 h-5 stroke-current" fill="none" stroke-width="2.5" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" d="M4.5 12.75l6 6 9-13.5" />
               </svg>
-              <span>{{ matchUpdateLoading ? 'Đang cập nhật...' : 'Xác nhận cập nhật Elo' }}</span>
+              <span>{{ matchUpdateLoading ? t('home.updating') : t('home.confirmEloUpdate') }}</span>
             </button>
           </div>
         </div>
@@ -1304,10 +1330,10 @@ const svgAreaPath = computed(() => {
 
           <!-- Sheet Header -->
           <div class="px-5 pb-3 flex justify-between items-center shrink-0">
-            <h2 class="text-lg font-extrabold text-slate-100">Ghi nhận trận đấu</h2>
+            <h2 class="text-lg font-extrabold text-slate-100">{{ t('home.recordMatch') }}</h2>
             <button @click="closeAddMatchModal"
               class="w-10 h-10 rounded-full bg-slate-800 text-slate-300 hover:text-slate-100 flex items-center justify-center cursor-pointer active:scale-95"
-              aria-label="Đóng">
+              :aria-label="t('common.close')">
               <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
               </svg>
@@ -1320,29 +1346,29 @@ const svgAreaPath = computed(() => {
             <div v-if="!matchSuccessData" class="space-y-5">
               <!-- Match Day (buổi chơi) -->
               <div class="space-y-1.5">
-                <label class="block text-xs font-bold uppercase text-slate-400 tracking-wider">Ngày diễn ra</label>
+                <label class="block text-xs font-bold uppercase text-slate-400 tracking-wider">{{ t('home.matchDate') }}</label>
                 <input v-model="matchDate" type="date"
                   class="w-full bg-slate-950 text-base text-slate-100 px-3.5 py-3 rounded-xl border border-slate-700/80 focus:outline-none focus:border-lime-500/70 transition-colors" />
               </div>
 
               <!-- Match Type Indicator (auto-detected) -->
               <div class="flex items-center justify-between">
-                <span class="text-xs font-bold uppercase text-slate-400 tracking-wider">Loại trận</span>
+                <span class="text-xs font-bold uppercase text-slate-400 tracking-wider">{{ t('home.matchType') }}</span>
                 <span :class="[
                   'text-xs font-bold px-3 py-1 rounded-full border transition-all',
                   winnerIds.length === 2 || loserIds.length === 2
                     ? 'bg-cyan-500/15 border-cyan-500/30 text-cyan-300'
                     : 'bg-lime-500/15 border-lime-500/30 text-lime-300',
                 ]">
-                  {{ winnerIds.length === 2 || loserIds.length === 2 ? 'Đánh đôi' : 'Đánh đơn' }}
+                  {{ winnerIds.length === 2 || loserIds.length === 2 ? t('common.doubles') : t('common.singles') }}
                 </span>
               </div>
 
               <!-- Select Winners -->
               <div>
                 <label class="block text-xs font-bold uppercase text-slate-400 tracking-wider mb-2.5">
-                  Đội Thắng
-                  <span class="ml-1 text-slate-500 normal-case font-semibold">(chọn 1–2 người)</span>
+                  {{ t('home.winnersTeam') }}
+                  <span class="ml-1 text-slate-500 normal-case font-semibold">{{ t('home.pickOneToTwo') }}</span>
                 </label>
                 <div class="flex flex-wrap gap-2">
                   <button v-for="p in players" :key="p._id" @click="toggleWinner(p._id)"
@@ -1373,11 +1399,11 @@ const svgAreaPath = computed(() => {
                   <span v-for="gid in winnerIds.filter((id) => isGuestId(id))" :key="gid"
                     class="flex items-center space-x-2 pl-3 pr-1.5 py-1.5 min-h-[44px] rounded-xl border text-sm font-bold bg-emerald-500/20 border-emerald-500/50 text-emerald-200">
                     <span
-                      class="w-6 h-6 rounded-full bg-slate-600 shrink-0 flex items-center justify-center text-xs font-black text-white">V</span>
-                    <span>Vãng lai</span>
+                      class="w-6 h-6 rounded-full bg-slate-600 shrink-0 flex items-center justify-center text-xs font-black text-white">{{ t('common.guestShort') }}</span>
+                    <span>{{ t('common.guest') }}</span>
                     <button @click="removeWinner(gid)"
                       class="w-8 h-8 rounded-lg flex items-center justify-center text-emerald-300 hover:bg-emerald-500/20 cursor-pointer"
-                      aria-label="Xóa khách vãng lai">✕</button>
+                      :aria-label="t('home.removeGuest')">✕</button>
                   </span>
 
                   <!-- Add guest button -->
@@ -1386,26 +1412,26 @@ const svgAreaPath = computed(() => {
                     <svg class="w-4 h-4 stroke-current" fill="none" stroke-width="2.5" viewBox="0 0 24 24">
                       <path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15" />
                     </svg>
-                    <span>Vãng lai</span>
+                    <span>{{ t('common.guest') }}</span>
                   </button>
                 </div>
                 <p v-if="winnerIds.length > 0" class="mt-2 text-xs text-emerald-400 font-semibold">
-                  ✓ Đã chọn: {{ winnerIds.map((id) => getParticipantName(id)).join(' & ') }}
+                  {{ t('home.selectedPrefix', { names: winnerIds.map((id) => getParticipantName(id)).join(' & ') }) }}
                 </p>
               </div>
 
               <!-- VS Divider -->
               <div class="flex items-center space-x-3">
                 <div class="flex-1 h-px bg-slate-800"></div>
-                <span class="text-xs font-extrabold text-slate-400 tracking-widest">VS</span>
+                <span class="text-xs font-extrabold text-slate-400 tracking-widest">{{ t('common.vs') }}</span>
                 <div class="flex-1 h-px bg-slate-800"></div>
               </div>
 
               <!-- Select Losers -->
               <div>
                 <label class="block text-xs font-bold uppercase text-slate-400 tracking-wider mb-2.5">
-                  Đội Thua
-                  <span class="ml-1 text-slate-500 normal-case font-semibold">(chọn 1–2 người)</span>
+                  {{ t('home.losersTeam') }}
+                  <span class="ml-1 text-slate-500 normal-case font-semibold">{{ t('home.pickOneToTwo') }}</span>
                 </label>
                 <div class="flex flex-wrap gap-2">
                   <button v-for="p in players" :key="p._id" @click="toggleLoser(p._id)"
@@ -1436,11 +1462,11 @@ const svgAreaPath = computed(() => {
                   <span v-for="gid in loserIds.filter((id) => isGuestId(id))" :key="gid"
                     class="flex items-center space-x-2 pl-3 pr-1.5 py-1.5 min-h-[44px] rounded-xl border text-sm font-bold bg-red-500/20 border-red-500/50 text-red-200">
                     <span
-                      class="w-6 h-6 rounded-full bg-slate-600 shrink-0 flex items-center justify-center text-xs font-black text-white">V</span>
-                    <span>Vãng lai</span>
+                      class="w-6 h-6 rounded-full bg-slate-600 shrink-0 flex items-center justify-center text-xs font-black text-white">{{ t('common.guestShort') }}</span>
+                    <span>{{ t('common.guest') }}</span>
                     <button @click="removeLoser(gid)"
                       class="w-8 h-8 rounded-lg flex items-center justify-center text-red-300 hover:bg-red-500/20 cursor-pointer"
-                      aria-label="Xóa khách vãng lai">✕</button>
+                      :aria-label="t('home.removeGuest')">✕</button>
                   </span>
 
                   <!-- Add guest button -->
@@ -1449,18 +1475,17 @@ const svgAreaPath = computed(() => {
                     <svg class="w-4 h-4 stroke-current" fill="none" stroke-width="2.5" viewBox="0 0 24 24">
                       <path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15" />
                     </svg>
-                    <span>Vãng lai</span>
+                    <span>{{ t('common.guest') }}</span>
                   </button>
                 </div>
                 <p v-if="loserIds.length > 0" class="mt-2 text-xs text-red-400 font-semibold">
-                  ✓ Đã chọn: {{ loserIds.map((id) => getParticipantName(id)).join(' & ') }}
+                  {{ t('home.selectedPrefix', { names: loserIds.map((id) => getParticipantName(id)).join(' & ') }) }}
                 </p>
               </div>
 
               <!-- Select score ratio -->
               <div>
-                <label class="block text-xs font-bold uppercase text-slate-400 tracking-wider mb-2.5">Tỷ Số Trận
-                  Đấu</label>
+                <label class="block text-xs font-bold uppercase text-slate-400 tracking-wider mb-2.5">{{ t('home.matchScore') }}</label>
                 <div class="grid grid-cols-4 gap-2.5">
                   <button v-for="sc in ['6-4', '6-3', '6-2', '6-1', '6-0', '7-5', '7-6']" :key="sc"
                     @click="setScore = sc" :class="[
@@ -1492,7 +1517,7 @@ const svgAreaPath = computed(() => {
                   <path class="opacity-75" fill="currentColor"
                     d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"></path>
                 </svg>
-                <span>{{ matchSubmitLoading ? 'Đang ghi nhận...' : 'Ghi Nhận & Tính Elo' }}</span>
+                <span>{{ matchSubmitLoading ? t('home.submitting') : t('home.submitAndCalcElo') }}</span>
               </button>
             </div>
 
@@ -1506,9 +1531,9 @@ const svgAreaPath = computed(() => {
               </div>
 
               <div>
-                <h3 class="text-xl font-black text-slate-100">Đã cập nhật điểm ELO!</h3>
+                <h3 class="text-xl font-black text-slate-100">{{ t('home.eloUpdatedTitle') }}</h3>
                 <p class="text-sm text-slate-400 mt-1">
-                  Kết quả cuộc so tài (Tỷ số: {{ setScore }})
+                  {{ t('home.matchResultScore', { score: setScore }) }}
                 </p>
               </div>
 
@@ -1561,7 +1586,7 @@ const svgAreaPath = computed(() => {
 
               <button @click="closeAddMatchModal"
                 class="w-full bg-slate-800 text-slate-100 font-bold text-base py-3.5 min-h-[52px] rounded-xl hover:bg-slate-700 active:scale-[0.98] transition-all border border-slate-700 cursor-pointer">
-                Hoàn Tất
+                {{ t('common.done') }}
               </button>
             </div>
           </div>
@@ -1588,13 +1613,13 @@ const svgAreaPath = computed(() => {
                 </svg>
               </div>
               <div>
-                <h2 class="text-base font-extrabold text-slate-100">Nhập mã PIN Admin</h2>
-                <p class="text-xs text-slate-400 mt-0.5">Hiệu lực 24 giờ trên thiết bị này</p>
+                <h2 class="text-base font-extrabold text-slate-100">{{ t('home.adminPinTitle') }}</h2>
+                <p class="text-xs text-slate-400 mt-0.5">{{ t('home.adminPinSubtitle') }}</p>
               </div>
             </div>
             <button type="button" @click="closeAdminLoginModal"
               class="w-9 h-9 rounded-full bg-slate-800 text-slate-300 hover:text-slate-100 flex items-center justify-center cursor-pointer shrink-0"
-              aria-label="Đóng">
+              :aria-label="t('common.close')">
               ✕
             </button>
           </div>
@@ -1622,11 +1647,11 @@ const svgAreaPath = computed(() => {
           <!-- Header -->
           <div class="px-5 pb-2 flex justify-between items-center shrink-0">
             <h2 class="text-xs font-bold uppercase tracking-wider text-slate-400">
-              Chi tiết Tay Vợt
+              {{ t('playerDetail.title') }}
             </h2>
             <button @click="showDetailModal = false"
               class="w-10 h-10 rounded-full bg-slate-800 text-slate-300 hover:text-slate-100 flex items-center justify-center cursor-pointer active:scale-95"
-              aria-label="Đóng">
+              :aria-label="t('common.close')">
               <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
               </svg>
@@ -1639,7 +1664,7 @@ const svgAreaPath = computed(() => {
             <div class="flex items-center space-x-4">
               <button v-if="isAdmin" type="button" @click="openAvatarActionSheet" :disabled="avatarUpdating"
                 class="relative group shrink-0 cursor-pointer active:scale-95 transition-transform focus:outline-none disabled:opacity-70 disabled:cursor-not-allowed"
-                title="Đổi ảnh đại diện" aria-label="Đổi ảnh đại diện">
+                :title="t('playerDetail.changeAvatar')" :aria-label="t('playerDetail.changeAvatar')">
                 <PlayerAvatar
                   :name="activePlayer.name"
                   :avatar-url="activePlayer.avatar_url"
@@ -1668,7 +1693,7 @@ const svgAreaPath = computed(() => {
                   <h2 class="text-xl font-extrabold text-slate-100 truncate">{{ activePlayer.name }}</h2>
                   <button v-if="isAdmin" type="button" @click="openEditProfileModal" :disabled="profileUpdating"
                     class="w-7 h-7 rounded-lg bg-slate-800 hover:bg-slate-700 active:scale-95 text-lime-400 border border-slate-700/80 flex items-center justify-center shrink-0 cursor-pointer transition-all disabled:opacity-50"
-                    title="Sửa tên và tiểu sử" aria-label="Sửa tên và tiểu sử">
+                    :title="t('playerDetail.editNameAndBio')" :aria-label="t('playerDetail.editNameAndBio')">
                     <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
                       <path stroke-linecap="round" stroke-linejoin="round"
                         d="M16.862 4.487l1.687-1.688a1.875 1.875 0 112.652 2.652L6.83 20.013a4.5 4.5 0 01-1.897 1.13l-2.685.8.8-2.685a4.5 4.5 0 011.13-1.897L16.863 4.487zm0 0L19.5 7.125" />
@@ -1676,14 +1701,16 @@ const svgAreaPath = computed(() => {
                   </button>
                 </div>
                 <div class="flex items-center flex-wrap gap-x-2 gap-y-0.5 mt-1">
-                  <span class="inline-block text-xs text-slate-300 font-bold">Hạng #{{
-                    getPlayerRank(activePlayer._id) }}</span>
+                  <span class="inline-block text-xs text-slate-300 font-bold">{{
+                    t('playerDetail.rank', { rank: getPlayerRank(activePlayer._id) })
+                  }}</span>
                   <span class="w-1 h-1 rounded-full bg-slate-600"></span>
-                  <span class="inline-block text-xs text-slate-400 font-semibold">Gia nhập {{
-                    formatDate(activePlayer.created_at) }}</span>
+                  <span class="inline-block text-xs text-slate-400 font-semibold">{{
+                    t('playerDetail.joined', { date: formatDate(activePlayer.created_at) })
+                  }}</span>
                 </div>
                 <p v-if="isAdmin" class="text-[11px] text-lime-400/90 font-semibold mt-1">
-                  Chạm ảnh để đổi avatar · Chạm ✎ để sửa tên &amp; tiểu sử
+                  {{ t('playerDetail.adminEditHint') }}
                 </p>
               </div>
             </div>
@@ -1706,21 +1733,21 @@ const svgAreaPath = computed(() => {
             <!-- Stats Panel Grid -->
             <div class="grid grid-cols-3 gap-2.5">
               <div class="bg-slate-950 p-3 rounded-xl border border-slate-800 text-center">
-                <span class="text-xs font-bold text-slate-400">Elo</span>
+                <span class="text-xs font-bold text-slate-400">{{ t('playerDetail.elo') }}</span>
                 <p class="text-lg font-extrabold text-lime-400 mt-0.5">
                   {{ activePlayer.current_score.toFixed(2) }}
                 </p>
-                <span class="text-xs text-slate-400">Gốc {{ activePlayer.initial_score.toFixed(2) }}</span>
+                <span class="text-xs text-slate-400">{{ t('playerDetail.initialElo', { score: activePlayer.initial_score.toFixed(2) }) }}</span>
               </div>
               <div class="bg-slate-950 p-3 rounded-xl border border-slate-800 text-center">
-                <span class="text-xs font-bold text-slate-400">Thắng-Thua</span>
+                <span class="text-xs font-bold text-slate-400">{{ t('playerDetail.winLoss') }}</span>
                 <p class="text-lg font-extrabold text-slate-100 mt-0.5">
                   {{ activePlayer.wins }} - {{ activePlayer.losses }}
                 </p>
-                <span class="text-xs text-slate-400">{{ activePlayer.matches_played }} trận</span>
+                <span class="text-xs text-slate-400">{{ t('common.matchesCount', { count: activePlayer.matches_played }) }}</span>
               </div>
               <div class="bg-slate-950 p-3 rounded-xl border border-slate-800 text-center">
-                <span class="text-xs font-bold text-slate-400">Tỷ lệ</span>
+                <span class="text-xs font-bold text-slate-400">{{ t('playerDetail.winRate') }}</span>
                 <p class="text-lg font-extrabold text-slate-100 mt-0.5">
                   {{
                     activePlayer.matches_played > 0
@@ -1728,7 +1755,7 @@ const svgAreaPath = computed(() => {
                       : 0
                   }}%
                 </p>
-                <span class="text-xs text-slate-400">HS {{ activePlayer.wins - activePlayer.losses }}</span>
+                <span class="text-xs text-slate-400">{{ t('playerDetail.diff', { diff: activePlayer.wins - activePlayer.losses }) }}</span>
               </div>
             </div>
 
@@ -1738,28 +1765,28 @@ const svgAreaPath = computed(() => {
               <div class="px-3.5 py-2.5 flex items-center justify-between gap-2 border-b border-slate-800/80">
                 <h3 class="text-xs uppercase font-bold text-slate-400 tracking-wider flex items-center gap-1.5">
                   <span>📋</span>
-                  <span>Tiểu sử</span>
+                  <span>{{ t('playerDetail.bioTitle') }}</span>
                 </h3>
                 <button v-if="isAdmin" type="button" @click="openEditProfileModal"
                   class="px-2 py-0.5 rounded-md bg-slate-800 hover:bg-slate-700 text-[11px] font-bold text-lime-400 border border-slate-700/80 cursor-pointer transition-colors">
-                  {{ activePlayer.strengths || activePlayer.play_style ? 'Sửa' : '+ Thêm' }}
+                  {{ activePlayer.strengths || activePlayer.play_style ? t('common.edit') : t('playerDetail.bioAdd') }}
                 </button>
               </div>
 
               <div v-if="activePlayer.strengths || activePlayer.play_style" class="p-3.5 space-y-2.5 text-xs">
                 <div v-if="activePlayer.strengths" class="space-y-0.5">
-                  <p class="text-[11px] font-bold uppercase tracking-wider text-lime-400/90">⚡ Điểm mạnh</p>
+                  <p class="text-[11px] font-bold uppercase tracking-wider text-lime-400/90">⚡ {{ t('playerDetail.strengths') }}</p>
                   <p class="text-slate-200 leading-relaxed whitespace-pre-line">{{ activePlayer.strengths }}</p>
                 </div>
                 <div v-if="activePlayer.play_style"
                   :class="activePlayer.strengths ? 'pt-2 border-t border-slate-800/70 space-y-0.5' : 'space-y-0.5'">
-                  <p class="text-[11px] font-bold uppercase tracking-wider text-cyan-400/90">🎾 Lối chơi</p>
+                  <p class="text-[11px] font-bold uppercase tracking-wider text-cyan-400/90">🎾 {{ t('playerDetail.playStyle') }}</p>
                   <p class="text-slate-200 leading-relaxed whitespace-pre-line">{{ activePlayer.play_style }}</p>
                 </div>
               </div>
               <button v-else-if="isAdmin" type="button" @click="openEditProfileModal"
                 class="w-full py-3 px-3.5 text-center text-xs font-semibold text-slate-400 hover:text-lime-400 hover:bg-slate-900/60 transition-colors cursor-pointer">
-                Chưa có tiểu sử · Chạm để thêm điểm mạnh &amp; lối chơi
+                {{ t('playerDetail.bioEmptyAdmin') }}
               </button>
             </div>
 
@@ -1770,7 +1797,7 @@ const svgAreaPath = computed(() => {
               <div class="px-3.5 py-2.5 flex items-center justify-between gap-2 border-b border-slate-800/80">
                 <h3 class="text-xs uppercase font-bold text-slate-400 tracking-wider flex items-center gap-1.5 shrink-0">
                   <span>🏆</span>
-                  <span>Thành tích</span>
+                  <span>{{ t('playerDetail.achievementsTitle') }}</span>
                 </h3>
                 <div class="flex items-center flex-wrap justify-end gap-1 text-[11px] font-bold">
                   <span v-if="playerAchievementSummary.first > 0"
@@ -1812,7 +1839,7 @@ const svgAreaPath = computed(() => {
                               ? 'bg-cyan-500/15 text-cyan-300'
                               : 'bg-lime-500/15 text-lime-300'
                           ">
-                          {{ item.type === 'doubles' ? 'Đôi' : 'Đơn' }}
+                          {{ item.type === 'doubles' ? t('common.doublesShort') : t('common.singlesShort') }}
                         </span>
                         <span v-if="item.awards.includes('mvp')"
                           class="px-1.5 py-px rounded bg-yellow-500/15 text-yellow-300 text-[10px] font-bold shrink-0">
@@ -1821,7 +1848,7 @@ const svgAreaPath = computed(() => {
                       </div>
                       <p v-if="item.partnerName || item.location"
                         class="text-[11px] text-slate-400 truncate mt-0.5">
-                        <template v-if="item.partnerName">Cùng {{ item.partnerName }}</template>
+                        <template v-if="item.partnerName">{{ t('playerDetail.withPartner', { name: item.partnerName }) }}</template>
                         <template v-if="item.partnerName && item.location"> · </template>
                         <template v-if="item.location">{{ item.location }}</template>
                       </p>
@@ -1839,8 +1866,8 @@ const svgAreaPath = computed(() => {
                 class="w-full py-2 text-xs font-bold text-lime-400 hover:bg-slate-900/80 border-t border-slate-800/80 transition-colors cursor-pointer">
                 {{
                   showAllAchievements
-                    ? 'Thu gọn ▴'
-                    : `Xem thêm ${playerAchievements.length - MAX_VISIBLE_ACHIEVEMENTS} giải khác ▾`
+                    ? t('playerDetail.collapse')
+                    : t('playerDetail.showMoreTournaments', { count: playerAchievements.length - MAX_VISIBLE_ACHIEVEMENTS })
                 }}
               </button>
             </div>
@@ -1848,13 +1875,18 @@ const svgAreaPath = computed(() => {
             <!-- SVG history Rating trend curve graph (Pure CSS custom graph) -->
             <div class="bg-slate-950 p-4 rounded-xl border border-slate-800">
               <div class="flex justify-between items-center gap-2 mb-3">
-                <span class="text-xs uppercase font-bold text-slate-400 tracking-wider">Biểu đồ Elo</span>
+                <span class="text-xs uppercase font-bold text-slate-400 tracking-wider">{{ t('playerDetail.eloChart') }}</span>
                 <!-- Hover/tap status tooltip detail -->
                 <span v-if="hoveredChartPoint"
                   class="text-xs bg-lime-500/15 border border-lime-500/30 text-lime-300 font-bold px-2.5 py-1 rounded-lg">
-                  Mốc {{ hoveredChartPoint.idx + 1 }}: {{ hoveredChartPoint.val.toFixed(2) }}
+                  {{
+                    t('playerDetail.milestone', {
+                      index: hoveredChartPoint.idx + 1,
+                      value: hoveredChartPoint.val.toFixed(2),
+                    })
+                  }}
                 </span>
-                <span v-else class="text-xs text-slate-400 font-medium">Chạm điểm để xem</span>
+                <span v-else class="text-xs text-slate-400 font-medium">{{ t('playerDetail.tapPointHint') }}</span>
               </div>
 
               <div v-if="activePlayer.history && activePlayer.history.length > 0" class="relative">
@@ -1889,13 +1921,13 @@ const svgAreaPath = computed(() => {
                 </svg>
 
                 <div class="flex justify-between mt-3 text-xs text-slate-400 font-semibold">
-                  <span>Gốc ({{ activePlayer.initial_score.toFixed(2) }})</span>
-                  <span>{{ activePlayer.history.length }} mốc</span>
-                  <span>Hiện tại ({{ activePlayer.current_score.toFixed(2) }})</span>
+                  <span>{{ t('playerDetail.baseScore', { score: activePlayer.initial_score.toFixed(2) }) }}</span>
+                  <span>{{ t('playerDetail.milestonesCount', { count: activePlayer.history.length }) }}</span>
+                  <span>{{ t('playerDetail.currentScore', { score: activePlayer.current_score.toFixed(2) }) }}</span>
                 </div>
               </div>
               <div v-else class="text-center py-6 text-sm text-slate-400">
-                Chưa có lịch sử điểm số.
+                {{ t('playerDetail.noScoreHistory') }}
               </div>
             </div>
 
@@ -1903,17 +1935,17 @@ const svgAreaPath = computed(() => {
             <div class="space-y-2.5">
               <div class="flex items-center justify-between gap-2">
                 <h3 class="text-xs uppercase font-bold text-slate-400 tracking-wider">
-                  Lịch sử đấu gần đây
+                  {{ t('playerDetail.recentMatches') }}
                 </h3>
-                <span class="text-[11px] text-slate-500 font-semibold">5 trận gần nhất</span>
+                <span class="text-[11px] text-slate-500 font-semibold">{{ t('playerDetail.lastFiveMatches') }}</span>
               </div>
 
               <div v-if="secondaryLoading && !secondaryLoaded" class="text-center py-6 text-sm text-slate-400">
-                Đang tải lịch sử trận đấu...
+                {{ t('playerDetail.loadingMatchHistory') }}
               </div>
 
               <div v-else-if="playerMatchHistory.length === 0" class="text-center py-6 text-sm text-slate-400">
-                Chưa có dữ liệu trận đấu cho tay vợt này.
+                {{ t('playerDetail.noPlayerMatches') }}
               </div>
 
               <div v-for="m in playerMatchHistory.slice(0, 5)" :key="m.id"
@@ -1927,7 +1959,7 @@ const svgAreaPath = computed(() => {
                         ? 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30'
                         : 'bg-red-500/15 text-red-400 border-red-500/30',
                     ]">
-                      {{ isPlayerWinner(m, activePlayer._id) ? 'Thắng' : 'Thua' }}
+                      {{ isPlayerWinner(m, activePlayer._id) ? t('common.win') : t('common.loss') }}
                     </span>
                     <span class="font-mono text-[11px] text-slate-400 shrink-0">
                       {{ formatDate(m.played_at) }}
@@ -1954,13 +1986,13 @@ const svgAreaPath = computed(() => {
                 <!-- Row 2: Teammate (if doubles) & Opponents -->
                 <div class="space-y-1 text-xs">
                   <p v-if="getPlayerTeammateNames(m, activePlayer._id)" class="flex items-baseline gap-1.5 min-w-0">
-                    <span class="text-slate-400 shrink-0">Đồng đội:</span>
+                    <span class="text-slate-400 shrink-0">{{ t('playerDetail.teammate') }}</span>
                     <span class="text-cyan-300 font-semibold truncate">
                       {{ getPlayerTeammateNames(m, activePlayer._id) }}
                     </span>
                   </p>
                   <p class="flex items-baseline gap-1.5 min-w-0">
-                    <span class="text-slate-400 shrink-0">Đối phương:</span>
+                    <span class="text-slate-400 shrink-0">{{ t('playerDetail.opponents') }}</span>
                     <span class="text-slate-100 font-semibold truncate">
                       {{ getPlayerOpponentNames(m, activePlayer._id) }}
                     </span>
@@ -1982,8 +2014,8 @@ const svgAreaPath = computed(() => {
         @click.self="showAvatarActionSheet = false">
         <div class="w-full max-w-sm bg-slate-900 border border-slate-700/80 rounded-3xl p-4 shadow-2xl space-y-2.5">
           <div class="text-center pb-1">
-            <h3 class="text-sm font-extrabold text-slate-100">Ảnh đại diện {{ activePlayer.name }}</h3>
-            <p class="text-[11px] text-slate-400 mt-0.5">Ảnh tự động cắt vuông và nén nhỏ hơn 1MB</p>
+            <h3 class="text-sm font-extrabold text-slate-100">{{ t('playerDetail.avatarSheetTitle', { name: activePlayer.name }) }}</h3>
+            <p class="text-[11px] text-slate-400 mt-0.5">{{ t('playerDetail.avatarSheetHint') }}</p>
           </div>
 
           <button type="button" @click="triggerAvatarCamera"
@@ -1993,7 +2025,7 @@ const svgAreaPath = computed(() => {
                 d="M6.827 6.175A2.31 2.31 0 015.186 7.23c-.38.054-.757.112-1.134.175C2.999 7.58 2.25 8.507 2.25 9.574V18a2.25 2.25 0 002.25 2.25h15A2.25 2.25 0 0021.75 18V9.574c0-1.067-.75-1.994-1.802-2.169a47.865 47.865 0 00-1.134-.175 2.31 2.31 0 01-1.64-1.055l-.822-1.316a2.192 2.192 0 00-1.736-1.039 48.774 48.774 0 00-5.232 0 2.192 2.192 0 00-1.736 1.039l-.821 1.316z" />
               <path stroke-linecap="round" stroke-linejoin="round" d="M16.5 12.75a4.5 4.5 0 11-9 0 4.5 4.5 0 019 0z" />
             </svg>
-            <span>Chụp ảnh mới</span>
+            <span>{{ t('playerDetail.takePhoto') }}</span>
           </button>
 
           <button type="button" @click="triggerAvatarUpload"
@@ -2002,17 +2034,17 @@ const svgAreaPath = computed(() => {
               <path stroke-linecap="round" stroke-linejoin="round"
                 d="M2.25 15.75l5.159-5.159a2.25 2.25 0 013.182 0l5.159 5.159m-1.5-1.5l1.409-1.409a2.25 2.25 0 013.182 0l2.909 2.909m-18 3.75h16.5a1.5 1.5 0 001.5-1.5V6a1.5 1.5 0 00-1.5-1.5H3.75A1.5 1.5 0 002.25 6v12a1.5 1.5 0 001.5 1.5zm10.5-11.25h.008v.008h-.008V8.25zm.375 0a.375.375 0 11-.75 0 .375.375 0 01.75 0z" />
             </svg>
-            <span>Tải ảnh từ thư viện</span>
+            <span>{{ t('playerDetail.uploadFromLibrary') }}</span>
           </button>
 
           <button v-if="activePlayer.avatar_url" type="button" @click="handleRemoveAvatar"
             class="w-full py-3 px-4 rounded-2xl bg-red-950/60 hover:bg-red-950 active:scale-[0.98] text-red-300 font-bold text-sm border border-red-500/30 cursor-pointer transition-all">
-            Xóa ảnh đại diện
+            {{ t('playerDetail.removeAvatar') }}
           </button>
 
           <button type="button" @click="showAvatarActionSheet = false"
             class="w-full py-3 px-4 rounded-2xl bg-slate-950 hover:bg-slate-800 text-slate-400 font-bold text-sm border border-slate-800 cursor-pointer transition-all">
-            Hủy
+            {{ t('common.cancel') }}
           </button>
         </div>
       </div>
@@ -2023,10 +2055,10 @@ const svgAreaPath = computed(() => {
         @click.self="closeEditProfileModal">
         <div class="w-full max-w-sm max-h-[88%] overflow-y-auto bg-slate-900 border border-slate-700/80 rounded-3xl p-4 shadow-2xl space-y-3.5">
           <div class="flex items-center justify-between gap-2">
-            <h3 class="text-sm font-extrabold text-slate-100">Chỉnh sửa hồ sơ tay vợt</h3>
+            <h3 class="text-sm font-extrabold text-slate-100">{{ t('playerDetail.editProfileTitle') }}</h3>
             <button type="button" @click="closeEditProfileModal" :disabled="profileUpdating"
               class="w-8 h-8 rounded-full bg-slate-800 text-slate-300 hover:text-slate-100 flex items-center justify-center cursor-pointer disabled:opacity-50"
-              aria-label="Đóng">
+              :aria-label="t('common.close')">
               ✕
             </button>
           </div>
@@ -2039,34 +2071,34 @@ const svgAreaPath = computed(() => {
 
             <div class="space-y-1">
               <label class="block text-[11px] uppercase font-bold text-slate-400 tracking-wider">
-                Tên tay vợt
+                {{ t('playerDetail.playerName') }}
               </label>
-              <input v-model="editProfileForm.name" type="text" placeholder="Nhập tên tay vợt..."
+              <input v-model="editProfileForm.name" type="text" :placeholder="t('playerDetail.playerNamePlaceholder')"
                 class="w-full bg-slate-950 text-sm text-slate-100 px-3 py-2.5 rounded-xl border border-slate-700/80 placeholder-slate-500 focus:outline-none focus:border-lime-500/70" />
             </div>
 
             <div class="space-y-1">
               <label class="block text-[11px] uppercase font-bold text-lime-400/90 tracking-wider">
-                ⚡ Điểm mạnh
+                ⚡ {{ t('playerDetail.strengths') }}
               </label>
               <textarea v-model="editProfileForm.strengths" rows="2"
-                placeholder="Ví dụ: Giao bóng mạnh, forehand uy lực, bắt lưới nhanh..."
+                :placeholder="t('playerDetail.strengthsPlaceholder')"
                 class="w-full bg-slate-950 text-sm text-slate-100 px-3 py-2 rounded-xl border border-slate-700/80 placeholder-slate-500 focus:outline-none focus:border-lime-500/70 resize-none" />
             </div>
 
             <div class="space-y-1">
               <label class="block text-[11px] uppercase font-bold text-cyan-400/90 tracking-wider">
-                🎾 Lối chơi
+                🎾 {{ t('playerDetail.playStyle') }}
               </label>
               <textarea v-model="editProfileForm.play_style" rows="2"
-                placeholder="Ví dụ: Tấn công cuối sân, điều bóng bền bỉ, lên lưới chủ động..."
+                :placeholder="t('playerDetail.playStylePlaceholder')"
                 class="w-full bg-slate-950 text-sm text-slate-100 px-3 py-2 rounded-xl border border-slate-700/80 placeholder-slate-500 focus:outline-none focus:border-lime-500/70 resize-none" />
             </div>
 
             <div class="flex items-center justify-end gap-2 pt-1">
               <button type="button" @click="closeEditProfileModal" :disabled="profileUpdating"
                 class="px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold text-xs cursor-pointer disabled:opacity-50">
-                Hủy
+                {{ t('common.cancel') }}
               </button>
               <button type="submit" :disabled="profileUpdating"
                 class="px-4 py-2.5 rounded-xl bg-gradient-to-r from-lime-400 to-emerald-500 text-slate-950 font-extrabold text-xs flex items-center gap-1.5 cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed">
@@ -2074,7 +2106,7 @@ const svgAreaPath = computed(() => {
                   <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4" />
                   <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" />
                 </svg>
-                <span>{{ profileUpdating ? 'Đang lưu...' : 'Lưu thay đổi' }}</span>
+                <span>{{ profileUpdating ? t('common.saving') : t('common.saveChanges') }}</span>
               </button>
             </div>
           </form>

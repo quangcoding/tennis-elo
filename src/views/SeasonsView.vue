@@ -4,8 +4,11 @@ import { useRouter } from 'vue-router'
 import type { BatchSession, Season } from '@/domain/types'
 import { formatDate, toLocalDateString } from '@/services/format'
 import { useSeasonsManager } from '@/composables/useSeasonsManager'
+import LanguageSwitcher from '@/components/LanguageSwitcher.vue'
+import { useI18n } from '@/i18n'
 
 const router = useRouter()
+const { t } = useI18n()
 
 const {
   seasons,
@@ -65,7 +68,7 @@ const handleCreateSeason = async () => {
     return
   }
   if (!season) return
-  showToast(`Đã thêm mùa giải ${season.name}!`)
+  showToast(t('seasonsView.addedSeasonToast', { name: season.name }))
   addSeasonForm.value = { name: '', start_date: '', end_date: '', description: '' }
   showAddSeasonModal.value = false
 }
@@ -91,19 +94,19 @@ const handleUpdateSeason = async () => {
     return
   }
   if (!season) return
-  showToast(`Đã cập nhật mùa giải ${season.name}!`)
+  showToast(t('seasonsView.updatedSeasonToast', { name: season.name }))
   showEditSeasonModal.value = false
 }
 
 const handleDeleteSeason = async (season: Season) => {
   if (deletingSeasonId.value !== null || isSaving.value) return
-  if (!confirm(`Bạn có chắc chắn muốn xóa mùa giải ${season.name}?`)) return
+  if (!confirm(t('seasonsView.deleteSeasonConfirm', { name: season.name }))) return
   const { deleted, error } = await deleteSeason(season._id)
   if (error) {
     showToast(error, 'error')
     return
   }
-  if (deleted) showToast(`Đã xóa mùa giải ${season.name}!`)
+  if (deleted) showToast(t('seasonsView.deletedSeasonToast', { name: season.name }))
 }
 
 // --- Season detail navigation ---
@@ -136,24 +139,19 @@ const handleUpdateSession = async () => {
     return
   }
   if (!session) return
-  showToast('Đã cập nhật buổi chơi!')
+  showToast(t('seasonsView.updatedSessionToast'))
   showEditSessionModal.value = false
 }
 
 const handleDeleteSession = async (session: BatchSession) => {
   if (deletingSessionId.value !== null || isSaving.value) return
-  if (
-    !confirm(
-      `Bạn có chắc chắn muốn xóa buổi chơi ngày ${formatDate(session.date)}? Điểm Elo đã cộng/trừ cho các tuyển thủ sẽ được hoàn tác.`,
-    )
-  )
-    return
+  if (!confirm(t('seasonsView.deleteSessionConfirm', { date: formatDate(session.date) }))) return
   const { deleted, error } = await deleteSession(session._id)
   if (error) {
     showToast(error, 'error')
     return
   }
-  if (deleted) showToast('Đã xóa buổi chơi!')
+  if (deleted) showToast(t('seasonsView.deletedSessionToast'))
 }
 
 const navigateToAddSession = () => {
@@ -182,7 +180,7 @@ const navigateToHome = (tab: 'leaderboard' | 'matches') => {
         <div class="flex items-center space-x-3 min-w-0">
           <button v-if="selectedSeason" @click="backToSeasonList"
             class="w-11 h-11 rounded-xl bg-slate-800 text-slate-300 hover:text-slate-100 active:scale-95 flex items-center justify-center shrink-0 cursor-pointer"
-            aria-label="Quay lại">
+            :aria-label="t('common.back')">
             <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
               <path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7" />
             </svg>
@@ -197,30 +195,33 @@ const navigateToHome = (tab: 'leaderboard' | 'matches') => {
           <div class="min-w-0">
             <h1
               class="text-base font-extrabold tracking-tight bg-gradient-to-r from-slate-50 to-slate-200 bg-clip-text text-transparent truncate">
-              {{ selectedSeason ? selectedSeason.name : 'Quản lý mùa giải' }}
+              {{ selectedSeason ? selectedSeason.name : t('seasonsView.title') }}
             </h1>
             <p class="text-xs text-slate-400 font-medium truncate">
               {{ selectedSeason
                 ? `${formatDate(selectedSeason.start_date)} - ${formatDate(selectedSeason.end_date)}`
-                : 'Các mùa giải của câu lạc bộ' }}
+                : t('seasonsView.subtitle') }}
             </p>
           </div>
         </div>
 
-        <button v-if="!selectedSeason" @click="showAddSeasonModal = true"
-          class="min-h-11 px-3.5 rounded-xl bg-lime-500/15 hover:bg-lime-500/25 active:scale-95 text-lime-400 hover:text-lime-300 transition-all border border-lime-500/30 text-sm font-bold flex items-center space-x-1.5 shrink-0 cursor-pointer">
-          <svg class="w-4 h-4 stroke-current" fill="none" stroke-width="2.5" viewBox="0 0 24 24">
-            <path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15" />
-          </svg>
-          <span>Thêm</span>
-        </button>
-        <button v-else @click="navigateToAddSession"
-          class="min-h-11 px-3.5 rounded-xl bg-lime-500/15 hover:bg-lime-500/25 active:scale-95 text-lime-400 hover:text-lime-300 transition-all border border-lime-500/30 text-sm font-bold flex items-center space-x-1.5 shrink-0 cursor-pointer">
-          <svg class="w-4 h-4 stroke-current" fill="none" stroke-width="2.5" viewBox="0 0 24 24">
-            <path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15" />
-          </svg>
-          <span>Buổi chơi</span>
-        </button>
+        <div class="flex items-center space-x-2 shrink-0">
+          <LanguageSwitcher />
+          <button v-if="!selectedSeason" @click="showAddSeasonModal = true"
+            class="min-h-11 px-3.5 rounded-xl bg-lime-500/15 hover:bg-lime-500/25 active:scale-95 text-lime-400 hover:text-lime-300 transition-all border border-lime-500/30 text-sm font-bold flex items-center space-x-1.5 shrink-0 cursor-pointer">
+            <svg class="w-4 h-4 stroke-current" fill="none" stroke-width="2.5" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15" />
+            </svg>
+            <span>{{ t('common.add') }}</span>
+          </button>
+          <button v-else @click="navigateToAddSession"
+            class="min-h-11 px-3.5 rounded-xl bg-lime-500/15 hover:bg-lime-500/25 active:scale-95 text-lime-400 hover:text-lime-300 transition-all border border-lime-500/30 text-sm font-bold flex items-center space-x-1.5 shrink-0 cursor-pointer">
+            <svg class="w-4 h-4 stroke-current" fill="none" stroke-width="2.5" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15" />
+            </svg>
+            <span>{{ t('seasonsView.addSession') }}</span>
+          </button>
+        </div>
       </header>
 
       <!-- Main Scrollable Content -->
@@ -243,7 +244,7 @@ const navigateToHome = (tab: 'leaderboard' | 'matches') => {
         <!-- SEASON LIST SCREEN -->
         <div v-if="!selectedSeason" class="px-4 pt-4 pb-6 space-y-3">
           <div v-if="sortedSeasons.length === 0" class="text-center py-12 text-slate-400 text-sm">
-            Chưa có mùa giải nào, bấm "Thêm" để tạo mùa giải đầu tiên.
+            {{ t('seasonsView.emptySeasons') }}
           </div>
 
           <div v-for="season in sortedSeasons" :key="season._id" @click="openSeasonDetail(season)"
@@ -257,23 +258,23 @@ const navigateToHome = (tab: 'leaderboard' | 'matches') => {
                 {{ season.description }}
               </p>
               <p class="text-xs text-lime-400 font-bold mt-2">
-                {{ sessionsForSeason(season._id).length }} buổi chơi
+                {{ t('common.sessionsFullCount', { count: sessionsForSeason(season._id).length }) }}
               </p>
             </div>
             <div class="flex items-center justify-end gap-2 pt-2 border-t border-slate-800/80" @click.stop>
               <button @click="openEditSeasonModal(season)"
                 class="min-h-10 px-3.5 rounded-xl bg-slate-800 hover:bg-slate-700 active:scale-95 text-blue-400 hover:text-blue-300 transition-colors border border-slate-700 flex items-center gap-1.5 text-sm font-bold cursor-pointer"
-                title="Sửa mùa giải">
+                :title="t('seasonsView.editSeason')">
                 <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
                   <path stroke-linecap="round" stroke-linejoin="round"
                     d="M16.862 4.487l1.687-1.688a1.875 1.875 0 112.652 2.652L6.83 20.013a4.5 4.5 0 01-1.897 1.13l-2.685.8.8-2.685a4.5 4.5 0 011.13-1.897L16.863 4.487zm0 0L19.5 7.125" />
                 </svg>
-                <span>Sửa</span>
+                <span>{{ t('common.edit') }}</span>
               </button>
               <button type="button" @click="handleDeleteSeason(season)"
                 :disabled="deletingSeasonId !== null || isSaving"
                 class="min-h-10 px-3.5 rounded-xl bg-slate-800 hover:bg-red-900/40 active:scale-95 text-slate-300 hover:text-red-400 transition-colors border border-slate-700 flex items-center gap-1.5 text-sm font-bold cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed disabled:active:scale-100"
-                title="Xóa mùa giải">
+                :title="t('seasonsView.deleteSeason')">
                 <svg v-if="deletingSeasonId === season._id" class="w-4 h-4 animate-spin" fill="none" viewBox="0 0 24 24">
                   <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
                   <path class="opacity-75" fill="currentColor"
@@ -283,7 +284,7 @@ const navigateToHome = (tab: 'leaderboard' | 'matches') => {
                   <path stroke-linecap="round" stroke-linejoin="round"
                     d="M14.74 9l-.346 9m-4.788 0L9.26 9m9.968-3.21c.342.052.682.107 1.022.166m-1.022-.165L18.16 19.673a2.25 2.25 0 01-2.244 2.077H8.084a2.25 2.25 0 01-2.244-2.077L4.772 5.79m14.456 0a48.108 48.108 0 00-3.478-.397m-12 .562c.34-.059.68-.114 1.022-.165m0 0a48.11 48.11 0 013.478-.397m7.5 0v-.916c0-1.18-.91-2.164-2.09-2.201a51.964 51.964 0 00-3.32 0c-1.18.037-2.09 1.022-2.09 2.201v.916m7.5 0a48.667 48.667 0 00-7.5 0" />
                 </svg>
-                <span>{{ deletingSeasonId === season._id ? 'Đang xóa...' : 'Xóa' }}</span>
+                <span>{{ deletingSeasonId === season._id ? t('common.deleting') : t('common.delete') }}</span>
               </button>
             </div>
           </div>
@@ -296,7 +297,7 @@ const navigateToHome = (tab: 'leaderboard' | 'matches') => {
           </div>
 
           <div v-if="selectedSeasonSessions.length === 0" class="text-center py-12 text-slate-400 text-sm">
-            Mùa giải chưa có buổi chơi nào. Bấm "Buổi chơi" để ghi nhận.
+            {{ t('seasonsView.emptySessions') }}
           </div>
 
           <div v-for="session in selectedSeasonSessions" :key="session._id"
@@ -309,17 +310,17 @@ const navigateToHome = (tab: 'leaderboard' | 'matches') => {
             <div class="flex items-center justify-end gap-2 pt-2 border-t border-slate-800/80">
               <button @click="openEditSessionModal(session)"
                 class="min-h-10 px-3.5 rounded-xl bg-slate-800 hover:bg-slate-700 active:scale-95 text-blue-400 hover:text-blue-300 transition-colors border border-slate-700 flex items-center gap-1.5 text-sm font-bold cursor-pointer"
-                title="Sửa buổi chơi">
+                :title="t('seasonsView.editSession')">
                 <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
                   <path stroke-linecap="round" stroke-linejoin="round"
                     d="M16.862 4.487l1.687-1.688a1.875 1.875 0 112.652 2.652L6.83 20.013a4.5 4.5 0 01-1.897 1.13l-2.685.8.8-2.685a4.5 4.5 0 011.13-1.897L16.863 4.487zm0 0L19.5 7.125" />
                 </svg>
-                <span>Sửa</span>
+                <span>{{ t('common.edit') }}</span>
               </button>
               <button type="button" @click="handleDeleteSession(session)"
                 :disabled="deletingSessionId !== null || isSaving"
                 class="min-h-10 px-3.5 rounded-xl bg-slate-800 hover:bg-red-900/40 active:scale-95 text-slate-300 hover:text-red-400 transition-colors border border-slate-700 flex items-center gap-1.5 text-sm font-bold cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed disabled:active:scale-100"
-                title="Xóa buổi chơi">
+                :title="t('seasonsView.deleteSession')">
                 <svg v-if="deletingSessionId === session._id" class="w-4 h-4 animate-spin" fill="none" viewBox="0 0 24 24">
                   <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
                   <path class="opacity-75" fill="currentColor"
@@ -329,7 +330,7 @@ const navigateToHome = (tab: 'leaderboard' | 'matches') => {
                   <path stroke-linecap="round" stroke-linejoin="round"
                     d="M14.74 9l-.346 9m-4.788 0L9.26 9m9.968-3.21c.342.052.682.107 1.022.166m-1.022-.165L18.16 19.673a2.25 2.25 0 01-2.244 2.077H8.084a2.25 2.25 0 01-2.244-2.077L4.772 5.79m14.456 0a48.108 48.108 0 00-3.478-.397m-12 .562c.34-.059.68-.114 1.022-.165m0 0a48.11 48.11 0 013.478-.397m7.5 0v-.916c0-1.18-.91-2.164-2.09-2.201a51.964 51.964 0 00-3.32 0c-1.18.037-2.09 1.022-2.09 2.201v.916m7.5 0a48.667 48.667 0 00-7.5 0" />
                 </svg>
-                <span>{{ deletingSessionId === session._id ? 'Đang xóa...' : 'Xóa' }}</span>
+                <span>{{ deletingSessionId === session._id ? t('common.deleting') : t('common.delete') }}</span>
               </button>
             </div>
           </div>
@@ -345,7 +346,7 @@ const navigateToHome = (tab: 'leaderboard' | 'matches') => {
             <path stroke-linecap="round" stroke-linejoin="round"
               d="M12 15v5m-3 0h6M21 8a3 3 0 00-3-3H6a3 3 0 00-3 3v2a3 3 0 003 3h12a3 3 0 003-3V8z" />
           </svg>
-          <span class="text-xs font-bold tracking-wide">Hạng</span>
+          <span class="text-xs font-bold tracking-wide">{{ t('nav.rank') }}</span>
         </button>
 
         <button @click="router.push('/players')"
@@ -356,7 +357,7 @@ const navigateToHome = (tab: 'leaderboard' | 'matches') => {
             <path stroke-linecap="round" stroke-linejoin="round"
               d="M18 9a3 3 0 11-6 0 3 3 0 016 0zM6 15a3 3 0 11-6 0 3 3 0 016 0z" />
           </svg>
-          <span class="text-xs font-bold tracking-wide">Tuyển thủ</span>
+          <span class="text-xs font-bold tracking-wide">{{ t('nav.players') }}</span>
         </button>
 
         <button class="flex flex-col items-center justify-center gap-1 min-w-[84px] min-h-[52px] rounded-xl transition-all focus:outline-none text-lime-400">
@@ -364,7 +365,7 @@ const navigateToHome = (tab: 'leaderboard' | 'matches') => {
             <path stroke-linecap="round" stroke-linejoin="round"
               d="M6.75 3v2.25M17.25 3v2.25M3 18.75V7.5a2.25 2.25 0 012.25-2.25h13.5A2.25 2.25 0 0121 7.5v11.25m-18 0A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75m-18 0v-7.5A2.25 2.25 0 015.25 9h13.5A2.25 2.25 0 0121 11.25v7.5" />
           </svg>
-          <span class="text-xs font-bold tracking-wide">Mùa giải</span>
+          <span class="text-xs font-bold tracking-wide">{{ t('nav.seasons') }}</span>
         </button>
       </nav>
 
@@ -376,10 +377,10 @@ const navigateToHome = (tab: 'leaderboard' | 'matches') => {
           class="absolute inset-x-0 bottom-0 max-h-[88%] bg-slate-900 border-t border-slate-700 rounded-t-3xl shadow-2xl z-40 overflow-y-auto flex flex-col pb-[calc(1.5rem+env(safe-area-inset-bottom))]">
           <div class="w-12 h-1.5 bg-slate-600 rounded-full mx-auto my-3 shrink-0"></div>
           <div class="px-5 pb-3 flex justify-between items-center shrink-0">
-            <h2 class="text-lg font-extrabold text-slate-100">Thêm mùa giải mới</h2>
+            <h2 class="text-lg font-extrabold text-slate-100">{{ t('seasonsView.addSeasonTitle') }}</h2>
             <button type="button" @click="!isSaving && (showAddSeasonModal = false)" :disabled="isSaving"
               class="w-10 h-10 rounded-full bg-slate-800 text-slate-300 hover:text-slate-100 flex items-center justify-center cursor-pointer active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed"
-              aria-label="Đóng">
+              :aria-label="t('common.close')">
               <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
               </svg>
@@ -393,27 +394,27 @@ const navigateToHome = (tab: 'leaderboard' | 'matches') => {
             </div>
 
             <div class="space-y-1.5">
-              <label class="block text-xs uppercase font-bold text-slate-400 tracking-wider">Tên mùa giải</label>
-              <input v-model="addSeasonForm.name" type="text" placeholder="Ví dụ: Mùa hè 2026"
+              <label class="block text-xs uppercase font-bold text-slate-400 tracking-wider">{{ t('seasonsView.seasonName') }}</label>
+              <input v-model="addSeasonForm.name" type="text" :placeholder="t('seasonsView.seasonNamePlaceholder')"
                 class="w-full bg-slate-950 text-base text-slate-100 px-3.5 py-3 rounded-xl border border-slate-700/80 placeholder-slate-500 focus:outline-none focus:border-lime-500/70" />
             </div>
 
             <div class="space-y-3">
               <div class="space-y-1.5">
-                <label class="block text-xs uppercase font-bold text-slate-400 tracking-wider">Bắt đầu</label>
+                <label class="block text-xs uppercase font-bold text-slate-400 tracking-wider">{{ t('seasonsView.startDate') }}</label>
                 <input v-model="addSeasonForm.start_date" type="date"
                   class="w-full bg-slate-950 text-base text-slate-100 px-3.5 py-3 rounded-xl border border-slate-700/80 focus:outline-none focus:border-lime-500/70" />
               </div>
               <div class="space-y-1.5">
-                <label class="block text-xs uppercase font-bold text-slate-400 tracking-wider">Kết thúc</label>
+                <label class="block text-xs uppercase font-bold text-slate-400 tracking-wider">{{ t('seasonsView.endDate') }}</label>
                 <input v-model="addSeasonForm.end_date" type="date"
                   class="w-full bg-slate-950 text-base text-slate-100 px-3.5 py-3 rounded-xl border border-slate-700/80 focus:outline-none focus:border-lime-500/70" />
               </div>
             </div>
 
             <div class="space-y-1.5">
-              <label class="block text-xs uppercase font-bold text-slate-400 tracking-wider">Mô tả</label>
-              <textarea v-model="addSeasonForm.description" rows="2" placeholder="Ghi chú về mùa giải (tùy chọn)"
+              <label class="block text-xs uppercase font-bold text-slate-400 tracking-wider">{{ t('seasonsView.description') }}</label>
+              <textarea v-model="addSeasonForm.description" rows="2" :placeholder="t('seasonsView.descriptionPlaceholder')"
                 class="w-full bg-slate-950 text-base text-slate-100 px-3.5 py-3 rounded-xl border border-slate-700/80 placeholder-slate-500 focus:outline-none focus:border-lime-500/70 resize-none"></textarea>
             </div>
 
@@ -424,7 +425,7 @@ const navigateToHome = (tab: 'leaderboard' | 'matches') => {
                 <path class="opacity-75" fill="currentColor"
                   d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"></path>
               </svg>
-              <span>{{ isSaving ? 'Đang thêm...' : 'Thêm mùa giải' }}</span>
+              <span>{{ isSaving ? t('seasonsView.adding') : t('seasonsView.addSeasonButton') }}</span>
             </button>
           </div>
         </div>
@@ -441,10 +442,10 @@ const navigateToHome = (tab: 'leaderboard' | 'matches') => {
           class="absolute inset-x-0 bottom-0 max-h-[88%] bg-slate-900 border-t border-slate-700 rounded-t-3xl shadow-2xl z-40 overflow-y-auto flex flex-col pb-[calc(1.5rem+env(safe-area-inset-bottom))]">
           <div class="w-12 h-1.5 bg-slate-600 rounded-full mx-auto my-3 shrink-0"></div>
           <div class="px-5 pb-3 flex justify-between items-center shrink-0">
-            <h2 class="text-lg font-extrabold text-slate-100">Sửa mùa giải</h2>
+            <h2 class="text-lg font-extrabold text-slate-100">{{ t('seasonsView.editSeasonTitle') }}</h2>
             <button type="button" @click="!isSaving && (showEditSeasonModal = false)" :disabled="isSaving"
               class="w-10 h-10 rounded-full bg-slate-800 text-slate-300 hover:text-slate-100 flex items-center justify-center cursor-pointer active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed"
-              aria-label="Đóng">
+              :aria-label="t('common.close')">
               <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
               </svg>
@@ -458,26 +459,26 @@ const navigateToHome = (tab: 'leaderboard' | 'matches') => {
             </div>
 
             <div class="space-y-1.5">
-              <label class="block text-xs uppercase font-bold text-slate-400 tracking-wider">Tên mùa giải</label>
+              <label class="block text-xs uppercase font-bold text-slate-400 tracking-wider">{{ t('seasonsView.seasonName') }}</label>
               <input v-model="editSeasonForm.name" type="text"
                 class="w-full bg-slate-950 text-base text-slate-100 px-3.5 py-3 rounded-xl border border-slate-700/80 focus:outline-none focus:border-lime-500/70" />
             </div>
 
             <div class="space-y-3">
               <div class="space-y-1.5">
-                <label class="block text-xs uppercase font-bold text-slate-400 tracking-wider">Bắt đầu</label>
+                <label class="block text-xs uppercase font-bold text-slate-400 tracking-wider">{{ t('seasonsView.startDate') }}</label>
                 <input v-model="editSeasonForm.start_date" type="date"
                   class="w-full bg-slate-950 text-base text-slate-100 px-3.5 py-3 rounded-xl border border-slate-700/80 focus:outline-none focus:border-lime-500/70" />
               </div>
               <div class="space-y-1.5">
-                <label class="block text-xs uppercase font-bold text-slate-400 tracking-wider">Kết thúc</label>
+                <label class="block text-xs uppercase font-bold text-slate-400 tracking-wider">{{ t('seasonsView.endDate') }}</label>
                 <input v-model="editSeasonForm.end_date" type="date"
                   class="w-full bg-slate-950 text-base text-slate-100 px-3.5 py-3 rounded-xl border border-slate-700/80 focus:outline-none focus:border-lime-500/70" />
               </div>
             </div>
 
             <div class="space-y-1.5">
-              <label class="block text-xs uppercase font-bold text-slate-400 tracking-wider">Mô tả</label>
+              <label class="block text-xs uppercase font-bold text-slate-400 tracking-wider">{{ t('seasonsView.description') }}</label>
               <textarea v-model="editSeasonForm.description" rows="2"
                 class="w-full bg-slate-950 text-base text-slate-100 px-3.5 py-3 rounded-xl border border-slate-700/80 focus:outline-none focus:border-lime-500/70 resize-none"></textarea>
             </div>
@@ -489,7 +490,7 @@ const navigateToHome = (tab: 'leaderboard' | 'matches') => {
                 <path class="opacity-75" fill="currentColor"
                   d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"></path>
               </svg>
-              <span>{{ isSaving ? 'Đang lưu...' : 'Lưu thay đổi' }}</span>
+              <span>{{ isSaving ? t('common.saving') : t('common.saveChanges') }}</span>
             </button>
           </div>
         </div>
@@ -506,10 +507,10 @@ const navigateToHome = (tab: 'leaderboard' | 'matches') => {
           class="absolute inset-x-0 bottom-0 max-h-[88%] bg-slate-900 border-t border-slate-700 rounded-t-3xl shadow-2xl z-40 overflow-y-auto flex flex-col pb-[calc(1.5rem+env(safe-area-inset-bottom))]">
           <div class="w-12 h-1.5 bg-slate-600 rounded-full mx-auto my-3 shrink-0"></div>
           <div class="px-5 pb-3 flex justify-between items-center shrink-0">
-            <h2 class="text-lg font-extrabold text-slate-100">Sửa buổi chơi</h2>
+            <h2 class="text-lg font-extrabold text-slate-100">{{ t('seasonsView.editSessionTitle') }}</h2>
             <button type="button" @click="!isSaving && (showEditSessionModal = false)" :disabled="isSaving"
               class="w-10 h-10 rounded-full bg-slate-800 text-slate-300 hover:text-slate-100 flex items-center justify-center cursor-pointer active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed"
-              aria-label="Đóng">
+              :aria-label="t('common.close')">
               <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
               </svg>
@@ -523,26 +524,26 @@ const navigateToHome = (tab: 'leaderboard' | 'matches') => {
             </div>
 
             <p class="text-xs text-slate-400 leading-relaxed">
-              Chỉ có thể sửa ngày, ghi chú và mùa giải. Để sửa kết quả thắng/thua, hãy xóa buổi chơi này và ghi nhận lại.
+              {{ t('seasonsView.editSessionNotice') }}
             </p>
 
             <div class="space-y-1.5">
-              <label class="block text-xs uppercase font-bold text-slate-400 tracking-wider">Ngày chơi</label>
+              <label class="block text-xs uppercase font-bold text-slate-400 tracking-wider">{{ t('seasonsView.playDate') }}</label>
               <input v-model="editSessionForm.date" type="date"
                 class="w-full bg-slate-950 text-base text-slate-100 px-3.5 py-3 rounded-xl border border-slate-700/80 focus:outline-none focus:border-lime-500/70" />
             </div>
 
             <div class="space-y-1.5">
-              <label class="block text-xs uppercase font-bold text-slate-400 tracking-wider">Ghi chú</label>
+              <label class="block text-xs uppercase font-bold text-slate-400 tracking-wider">{{ t('seasonsView.note') }}</label>
               <input v-model="editSessionForm.note" type="text"
                 class="w-full bg-slate-950 text-base text-slate-100 px-3.5 py-3 rounded-xl border border-slate-700/80 focus:outline-none focus:border-lime-500/70" />
             </div>
 
             <div class="space-y-1.5">
-              <label class="block text-xs uppercase font-bold text-slate-400 tracking-wider">Mùa giải</label>
+              <label class="block text-xs uppercase font-bold text-slate-400 tracking-wider">{{ t('seasonsView.season') }}</label>
               <select v-model="editSessionForm.season_id"
                 class="w-full bg-slate-950 border border-slate-700/80 text-base font-medium text-slate-100 px-3.5 py-3 rounded-xl appearance-none focus:outline-none focus:border-lime-500/70">
-                <option :value="null">Không thuộc mùa giải nào</option>
+                <option :value="null">{{ t('seasonsView.noSeason') }}</option>
                 <option v-for="season in sortedSeasons" :key="season._id" :value="season._id">
                   {{ season.name }}
                 </option>
@@ -556,7 +557,7 @@ const navigateToHome = (tab: 'leaderboard' | 'matches') => {
                 <path class="opacity-75" fill="currentColor"
                   d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"></path>
               </svg>
-              <span>{{ isSaving ? 'Đang lưu...' : 'Lưu thay đổi' }}</span>
+              <span>{{ isSaving ? t('common.saving') : t('common.saveChanges') }}</span>
             </button>
           </div>
         </div>

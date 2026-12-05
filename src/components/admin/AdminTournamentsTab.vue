@@ -3,6 +3,9 @@ import { computed, ref, watch } from 'vue'
 import type { Player, Tournament, TournamentType } from '@/domain/types'
 import type { ActionResult } from '@/composables/useAdminManager'
 import { formatDate, toLocalDateString } from '@/services/format'
+import { useI18n } from '@/i18n'
+
+const { t: tr } = useI18n()
 
 const props = defineProps<{
   tournaments: Tournament[]
@@ -177,7 +180,7 @@ const handleSubmit = async () => {
       return
     }
     if (!data) return
-    props.onNotify(`Đã cập nhật giải đấu "${data.name || 'chưa đặt tên'}"!`)
+    props.onNotify(tr('adminTournaments.updatedToast', { name: data.name || tr('common.unnamedLower') }))
     showModal.value = false
   } else {
     const { data, error } = await props.onCreate({
@@ -195,22 +198,22 @@ const handleSubmit = async () => {
       return
     }
     if (!data) return
-    props.onNotify(`Đã thêm giải đấu "${data.name || 'chưa đặt tên'}"!`)
+    props.onNotify(tr('adminTournaments.addedToast', { name: data.name || tr('common.unnamedLower') }))
     showModal.value = false
   }
 }
 
 const handleDelete = async (t: Tournament) => {
   if (props.deletingId !== null || props.isSaving) return
-  const label = t.name || 'chưa đặt tên'
-  if (!confirm(`Bạn có chắc chắn muốn xóa giải đấu "${label}"?`)) return
+  const label = t.name || tr('common.unnamedLower')
+  if (!confirm(tr('adminTournaments.deleteConfirm', { name: label }))) return
 
   const { deleted, error } = await props.onDelete(t._id)
   if (error) {
     props.onNotify(error, 'error')
     return
   }
-  if (deleted) props.onNotify(`Đã xóa giải đấu "${label}"!`)
+  if (deleted) props.onNotify(tr('adminTournaments.deletedToast', { name: label }))
 }
 </script>
 
@@ -233,14 +236,14 @@ const handleDelete = async (t: Tournament) => {
           <input
             v-model="searchQuery"
             type="text"
-            placeholder="Tìm tên giải, địa điểm, người đạt giải..."
+            :placeholder="tr('adminTournaments.searchPlaceholder')"
             class="w-full bg-slate-950 text-sm text-slate-100 pl-10 pr-9 py-2.5 rounded-xl border border-slate-700/80 placeholder-slate-500 focus:outline-none focus:border-lime-500/70" />
           <button
             v-if="searchQuery"
             type="button"
             @click="searchQuery = ''"
             class="absolute inset-y-0 right-0 px-3 text-slate-400 hover:text-slate-200 cursor-pointer"
-            aria-label="Xóa tìm kiếm">
+            :aria-label="tr('common.clearSearch')">
             ✕
           </button>
         </div>
@@ -248,9 +251,9 @@ const handleDelete = async (t: Tournament) => {
         <select
           v-model="typeFilter"
           class="bg-slate-950 border border-slate-700/80 text-sm font-semibold text-slate-200 px-3.5 py-2.5 rounded-xl focus:outline-none focus:border-lime-500/70">
-          <option value="all">Tất cả loại giải</option>
-          <option value="singles">Đánh đơn</option>
-          <option value="doubles">Đánh đôi</option>
+          <option value="all">{{ tr('adminTournaments.allTypes') }}</option>
+          <option value="singles">{{ tr('common.singles') }}</option>
+          <option value="doubles">{{ tr('common.doubles') }}</option>
         </select>
       </div>
 
@@ -262,7 +265,7 @@ const handleDelete = async (t: Tournament) => {
         <svg class="w-4 h-4 stroke-current" fill="none" stroke-width="2.6" viewBox="0 0 24 24">
           <path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15" />
         </svg>
-        <span>Thêm giải đấu</span>
+        <span>{{ tr('adminTournaments.addButton') }}</span>
       </button>
     </div>
 
@@ -270,7 +273,7 @@ const handleDelete = async (t: Tournament) => {
     <div
       v-if="filteredTournaments.length === 0"
       class="bg-slate-900/60 border border-slate-800 rounded-2xl py-12 text-center text-sm text-slate-400">
-      Chưa có giải đấu nào trong lịch sử.
+      {{ tr('adminTournaments.empty') }}
     </div>
 
     <!-- Desktop Table -->
@@ -281,12 +284,12 @@ const handleDelete = async (t: Tournament) => {
         <table class="w-full text-left border-collapse">
           <thead>
             <tr class="border-b border-slate-800 bg-slate-950/60 text-xs uppercase text-slate-400">
-              <th class="py-3.5 px-4 font-bold">Giải đấu &amp; Địa điểm</th>
-              <th class="py-3.5 px-4 font-bold">Thời gian</th>
-              <th class="py-3.5 px-4 font-bold text-center">Loại</th>
-              <th class="py-3.5 px-4 font-bold">Bảng vàng (1 / 2 / 3)</th>
-              <th class="py-3.5 px-4 font-bold">MVP</th>
-              <th class="py-3.5 px-4 font-bold text-right">Thao tác</th>
+              <th class="py-3.5 px-4 font-bold">{{ tr('adminTournaments.colNameLocation') }}</th>
+              <th class="py-3.5 px-4 font-bold">{{ tr('adminTournaments.colDate') }}</th>
+              <th class="py-3.5 px-4 font-bold text-center">{{ tr('adminTournaments.colType') }}</th>
+              <th class="py-3.5 px-4 font-bold">{{ tr('adminTournaments.colPodium') }}</th>
+              <th class="py-3.5 px-4 font-bold">{{ tr('adminTournaments.colMvp') }}</th>
+              <th class="py-3.5 px-4 font-bold text-right">{{ tr('adminTournaments.colActions') }}</th>
             </tr>
           </thead>
           <tbody class="divide-y divide-slate-800/80 text-sm">
@@ -295,7 +298,7 @@ const handleDelete = async (t: Tournament) => {
               :key="t._id"
               class="hover:bg-slate-800/35 transition-colors align-top">
               <td class="py-3.5 px-4">
-                <p class="font-bold text-slate-100">{{ t.name || 'Chưa đặt tên' }}</p>
+                <p class="font-bold text-slate-100">{{ t.name || tr('common.unnamed') }}</p>
                 <p class="text-xs text-slate-400 mt-0.5">{{ t.location || '—' }}</p>
               </td>
               <td class="py-3.5 px-4 text-xs font-mono text-slate-300 whitespace-nowrap">
@@ -310,7 +313,7 @@ const handleDelete = async (t: Tournament) => {
                       ? 'bg-cyan-500/15 border-cyan-500/30 text-cyan-300'
                       : 'bg-lime-500/15 border-lime-500/30 text-lime-300'
                   ">
-                  {{ t.type === 'doubles' ? 'Đánh đôi' : 'Đánh đơn' }}
+                  {{ t.type === 'doubles' ? tr('common.doubles') : tr('common.singles') }}
                 </span>
                 <span v-else class="text-slate-500 text-xs">—</span>
               </td>
@@ -350,7 +353,7 @@ const handleDelete = async (t: Tournament) => {
                     @click="openEditModal(t)"
                     :disabled="isSaving || deletingId !== null"
                     class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-blue-400 text-xs font-bold border border-slate-700 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed">
-                    Sửa
+                    {{ tr('common.edit') }}
                   </button>
                   <button
                     type="button"
@@ -374,7 +377,7 @@ const handleDelete = async (t: Tournament) => {
                         fill="currentColor"
                         d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" />
                     </svg>
-                    <span>{{ deletingId === t._id ? 'Đang xóa...' : 'Xóa' }}</span>
+                    <span>{{ deletingId === t._id ? tr('common.deleting') : tr('common.delete') }}</span>
                   </button>
                 </div>
               </td>
@@ -392,7 +395,7 @@ const handleDelete = async (t: Tournament) => {
         class="bg-slate-900/90 border border-slate-800 rounded-2xl p-4 space-y-3">
         <div class="flex items-start justify-between gap-2">
           <div class="min-w-0">
-            <p class="font-bold text-slate-100">{{ t.name || 'Chưa đặt tên' }}</p>
+            <p class="font-bold text-slate-100">{{ t.name || tr('common.unnamed') }}</p>
             <p class="text-xs text-slate-400 mt-0.5">
               {{ t.held_date ? formatDate(t.held_date) : '—' }} · {{ t.location || '—' }}
             </p>
@@ -405,7 +408,7 @@ const handleDelete = async (t: Tournament) => {
                 ? 'bg-cyan-500/15 border-cyan-500/30 text-cyan-300'
                 : 'bg-lime-500/15 border-lime-500/30 text-lime-300'
             ">
-            {{ t.type === 'doubles' ? 'Đánh đôi' : 'Đánh đơn' }}
+            {{ t.type === 'doubles' ? tr('common.doubles') : tr('common.singles') }}
           </span>
         </div>
 
@@ -441,7 +444,7 @@ const handleDelete = async (t: Tournament) => {
             @click="openEditModal(t)"
             :disabled="isSaving || deletingId !== null"
             class="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-blue-400 text-xs font-bold border border-slate-700 cursor-pointer disabled:opacity-50">
-            Sửa
+            {{ tr('common.edit') }}
           </button>
           <button
             type="button"
@@ -465,7 +468,7 @@ const handleDelete = async (t: Tournament) => {
                 fill="currentColor"
                 d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" />
             </svg>
-            <span>{{ deletingId === t._id ? 'Đang xóa...' : 'Xóa' }}</span>
+            <span>{{ deletingId === t._id ? tr('common.deleting') : tr('common.delete') }}</span>
           </button>
         </div>
       </div>
@@ -480,14 +483,14 @@ const handleDelete = async (t: Tournament) => {
         class="w-full max-w-2xl max-h-[92vh] bg-slate-900 border border-slate-700 rounded-2xl shadow-2xl overflow-hidden flex flex-col">
         <div class="px-5 py-4 border-b border-slate-800 flex items-center justify-between shrink-0">
           <h3 class="text-base font-extrabold text-slate-100">
-            {{ isEditing ? 'Sửa thông tin giải đấu' : 'Thêm giải đấu mới' }}
+            {{ isEditing ? tr('adminTournaments.editTitle') : tr('adminTournaments.addTitle') }}
           </h3>
           <button
             type="button"
             @click="closeModal"
             :disabled="isSaving"
             class="w-8 h-8 rounded-full bg-slate-800 text-slate-300 hover:text-slate-100 flex items-center justify-center cursor-pointer disabled:opacity-50"
-            aria-label="Đóng">
+            :aria-label="tr('common.close')">
             ✕
           </button>
         </div>
@@ -500,21 +503,21 @@ const handleDelete = async (t: Tournament) => {
           </div>
 
           <div class="space-y-1.5">
-            <label class="block text-xs uppercase font-bold text-slate-400 tracking-wider"
-              >Tên giải đấu</label
-            >
+            <label class="block text-xs uppercase font-bold text-slate-400 tracking-wider">{{
+              tr('adminTournaments.nameLabel')
+            }}</label>
             <input
               v-model="form.name"
               type="text"
-              placeholder="Ví dụ: BangLang Open 2026"
+              :placeholder="tr('adminTournaments.namePlaceholder')"
               class="w-full bg-slate-950 text-sm text-slate-100 px-3.5 py-2.5 rounded-xl border border-slate-700/80 placeholder-slate-500 focus:outline-none focus:border-lime-500/70" />
           </div>
 
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div class="space-y-1.5">
-              <label class="block text-xs uppercase font-bold text-slate-400 tracking-wider"
-                >Thời gian tổ chức</label
-              >
+              <label class="block text-xs uppercase font-bold text-slate-400 tracking-wider">{{
+                tr('adminTournaments.heldDateLabel')
+              }}</label>
               <input
                 v-model="form.held_date"
                 type="date"
@@ -522,22 +525,22 @@ const handleDelete = async (t: Tournament) => {
             </div>
 
             <div class="space-y-1.5">
-              <label class="block text-xs uppercase font-bold text-slate-400 tracking-wider"
-                >Địa điểm</label
-              >
+              <label class="block text-xs uppercase font-bold text-slate-400 tracking-wider">{{
+                tr('adminTournaments.locationLabel')
+              }}</label>
               <input
                 v-model="form.location"
                 type="text"
-                placeholder="Ví dụ: Sân tennis Bằng Lăng"
+                :placeholder="tr('adminTournaments.locationPlaceholder')"
                 class="w-full bg-slate-950 text-sm text-slate-100 px-3.5 py-2.5 rounded-xl border border-slate-700/80 placeholder-slate-500 focus:outline-none focus:border-lime-500/70" />
             </div>
           </div>
 
           <!-- Tournament Type -->
           <div class="space-y-1.5">
-            <label class="block text-xs uppercase font-bold text-slate-400 tracking-wider"
-              >Loại giải (tùy chọn)</label
-            >
+            <label class="block text-xs uppercase font-bold text-slate-400 tracking-wider">{{
+              tr('adminTournaments.typeOptional')
+            }}</label>
             <div class="grid grid-cols-3 gap-2">
               <button
                 type="button"
@@ -548,7 +551,7 @@ const handleDelete = async (t: Tournament) => {
                     ? 'bg-slate-700/60 border-slate-500 text-slate-100'
                     : 'bg-slate-950 border-slate-700/80 text-slate-400 hover:text-slate-200'
                 ">
-                Không rõ
+                {{ tr('adminTournaments.typeUnknown') }}
               </button>
               <button
                 type="button"
@@ -559,7 +562,7 @@ const handleDelete = async (t: Tournament) => {
                     ? 'bg-lime-500/20 border-lime-500/60 text-lime-300'
                     : 'bg-slate-950 border-slate-700/80 text-slate-400 hover:text-slate-200'
                 ">
-                Đánh đơn (≤1)
+                {{ tr('adminTournaments.typeSinglesLimit') }}
               </button>
               <button
                 type="button"
@@ -570,11 +573,11 @@ const handleDelete = async (t: Tournament) => {
                     ? 'bg-cyan-500/20 border-cyan-500/60 text-cyan-300'
                     : 'bg-slate-950 border-slate-700/80 text-slate-400 hover:text-slate-200'
                 ">
-                Đánh đôi (≤2)
+                {{ tr('adminTournaments.typeDoublesLimit') }}
               </button>
             </div>
             <p class="text-[11px] text-slate-400">
-              Tất cả các mục đều có thể bỏ trống. Giải đôi có thể chọn 1 người nếu đồng đội ngoài hệ thống.
+              {{ tr('adminTournaments.optionalHint') }}
             </p>
           </div>
 
@@ -582,7 +585,7 @@ const handleDelete = async (t: Tournament) => {
           <div class="space-y-2 p-3.5 rounded-xl bg-slate-950/60 border border-amber-500/20">
             <div class="flex items-center justify-between">
               <label class="text-xs uppercase font-bold text-amber-300 tracking-wider">
-                🥇 Giải nhất (tối đa {{ maxCount }} người)
+                {{ tr('adminTournaments.firstPlace', { max: maxCount }) }}
               </label>
               <span class="text-xs text-slate-400">
                 {{ form.first_place_ids.length }}/{{ maxCount }}
@@ -605,7 +608,7 @@ const handleDelete = async (t: Tournament) => {
               </button>
             </div>
             <p v-if="form.first_place_ids.length > 0" class="text-xs text-amber-300 font-semibold">
-              Đã chọn: {{ form.first_place_ids.map(playerNameById).join(' & ') }}
+              {{ tr('common.selected') }}: {{ form.first_place_ids.map(playerNameById).join(' & ') }}
             </p>
           </div>
 
@@ -613,7 +616,7 @@ const handleDelete = async (t: Tournament) => {
           <div class="space-y-2 p-3.5 rounded-xl bg-slate-950/60 border border-slate-700/60">
             <div class="flex items-center justify-between">
               <label class="text-xs uppercase font-bold text-slate-200 tracking-wider">
-                🥈 Giải nhì (tối đa {{ maxCount }} người)
+                {{ tr('adminTournaments.secondPlace', { max: maxCount }) }}
               </label>
               <span class="text-xs text-slate-400">
                 {{ form.second_place_ids.length }}/{{ maxCount }}
@@ -636,7 +639,7 @@ const handleDelete = async (t: Tournament) => {
               </button>
             </div>
             <p v-if="form.second_place_ids.length > 0" class="text-xs text-slate-200 font-semibold">
-              Đã chọn: {{ form.second_place_ids.map(playerNameById).join(' & ') }}
+              {{ tr('common.selected') }}: {{ form.second_place_ids.map(playerNameById).join(' & ') }}
             </p>
           </div>
 
@@ -644,7 +647,7 @@ const handleDelete = async (t: Tournament) => {
           <div class="space-y-2 p-3.5 rounded-xl bg-slate-950/60 border border-orange-500/20">
             <div class="flex items-center justify-between">
               <label class="text-xs uppercase font-bold text-orange-300 tracking-wider">
-                🥉 Giải ba (tối đa {{ maxCount }} người)
+                {{ tr('adminTournaments.thirdPlace', { max: maxCount }) }}
               </label>
               <span class="text-xs text-slate-400">
                 {{ form.third_place_ids.length }}/{{ maxCount }}
@@ -667,19 +670,19 @@ const handleDelete = async (t: Tournament) => {
               </button>
             </div>
             <p v-if="form.third_place_ids.length > 0" class="text-xs text-orange-300 font-semibold">
-              Đã chọn: {{ form.third_place_ids.map(playerNameById).join(' & ') }}
+              {{ tr('common.selected') }}: {{ form.third_place_ids.map(playerNameById).join(' & ') }}
             </p>
           </div>
 
           <!-- Tournament MVP (optional, 1 player from players table) -->
           <div class="space-y-1.5">
             <label class="block text-xs uppercase font-bold text-amber-400 tracking-wider">
-              ⭐ Tournament MVP (tùy chọn)
+              {{ tr('adminTournaments.mvpOptional') }}
             </label>
             <select
               v-model="form.mvp_id"
               class="w-full bg-slate-950 border border-slate-700/80 text-sm font-semibold text-slate-100 px-3.5 py-2.5 rounded-xl focus:outline-none focus:border-lime-500/70">
-              <option :value="null">-- Không chọn --</option>
+              <option :value="null">{{ tr('adminTournaments.mvpNone') }}</option>
               <option v-for="p in sortedPlayers" :key="`mvp-${p._id}`" :value="p._id">
                 {{ p.name }}
               </option>
@@ -692,7 +695,7 @@ const handleDelete = async (t: Tournament) => {
               @click="closeModal"
               :disabled="isSaving"
               class="px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-sm font-bold cursor-pointer disabled:opacity-50">
-              Hủy
+              {{ tr('common.cancel') }}
             </button>
             <button
               type="submit"
@@ -712,7 +715,11 @@ const handleDelete = async (t: Tournament) => {
                   d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" />
               </svg>
               <span>{{
-                isSaving ? 'Đang lưu...' : isEditing ? 'Lưu thay đổi' : 'Thêm giải đấu'
+                isSaving
+                  ? tr('common.saving')
+                  : isEditing
+                    ? tr('common.saveChanges')
+                    : tr('adminTournaments.addButton')
               }}</span>
             </button>
           </div>

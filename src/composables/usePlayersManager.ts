@@ -2,6 +2,7 @@ import { computed, ref } from 'vue'
 import { DEFAULT_PLAYERS } from '@/domain/constants'
 import type { Player } from '@/domain/types'
 import { useDataStore } from '@/data/provider'
+import { t } from '@/i18n'
 
 export type PlayersSortBy = 'name' | 'elo_desc' | 'elo_asc' | 'matches_desc'
 
@@ -58,10 +59,10 @@ export function usePlayersManager() {
       const name = input.name.trim()
       const initialScore = Number(input.initial_score)
 
-      if (!name) return { error: 'Vui lòng nhập tên tuyển thủ.' }
-      if (nameExists(name)) return { error: 'Tên tuyển thủ đã tồn tại trong danh sách.' }
+      if (!name) return { error: t('errors.enterPlayerName') }
+      if (nameExists(name)) return { error: t('errors.duplicatePlayerName') }
       if (isNaN(initialScore) || initialScore < 0)
-        return { error: 'Điểm Elo ban đầu phải là một số lớn hơn hoặc bằng 0.' }
+        return { error: t('errors.invalidInitialElo') }
 
       const player: Player = {
         _id: 'p_' + Date.now(),
@@ -81,7 +82,7 @@ export function usePlayersManager() {
       } catch (err) {
         console.error('Lưu tuyển thủ mới thất bại.', err)
         await load()
-        return { error: 'Lưu tuyển thủ mới thất bại, vui lòng thử lại.' }
+        return { error: t('errors.createPlayerFailed') }
       }
       return { player }
     } finally {
@@ -103,14 +104,14 @@ export function usePlayersManager() {
       const initialScore = Number(input.initial_score)
       const currentScore = Number(input.current_score)
 
-      if (!name) return { error: 'Vui lòng nhập tên tuyển thủ.' }
+      if (!name) return { error: t('errors.enterPlayerName') }
       if (nameExists(name, input._id))
-        return { error: 'Tên tuyển thủ đã tồn tại trong danh sách.' }
+        return { error: t('errors.duplicatePlayerName') }
       if (isNaN(initialScore) || initialScore < 0 || isNaN(currentScore) || currentScore < 0)
-        return { error: 'Điểm Elo phải là số lớn hơn hoặc bằng 0.' }
+        return { error: t('errors.invalidElo') }
 
       const player = players.value.find((p) => p._id === input._id)
-      if (!player) return { error: 'Không tìm thấy tuyển thủ cần sửa.' }
+      if (!player) return { error: t('errors.playerNotFoundEdit') }
 
       const updatedHistory = [...player.history]
       if (player.initial_score !== initialScore && updatedHistory.length > 0) {
@@ -131,7 +132,7 @@ export function usePlayersManager() {
       } catch (err) {
         console.error('Cập nhật tuyển thủ thất bại.', err)
         await load()
-        return { error: 'Cập nhật tuyển thủ thất bại, vui lòng thử lại.' }
+        return { error: t('errors.updatePlayerFailed') }
       }
       return { player: updatedPlayer }
     } finally {
@@ -149,7 +150,7 @@ export function usePlayersManager() {
     } catch (err) {
       console.error('Xóa tuyển thủ thất bại.', err)
       await load()
-      return { error: 'Xóa tuyển thủ thất bại, vui lòng thử lại.' }
+      return { error: t('errors.deletePlayerFailed') }
     } finally {
       deletingPlayerId.value = null
     }

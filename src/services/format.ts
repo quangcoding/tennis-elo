@@ -1,4 +1,6 @@
-// --- Pure presentation & local-date helpers (no Vue / no persistence) ---
+import { getLocale, t } from '@/i18n'
+
+// --- Pure presentation & local-date helpers (no persistence) ---
 
 const DATE_ONLY_RE = /^(\d{4})-(\d{2})-(\d{2})$/
 
@@ -71,7 +73,7 @@ export const formatDate = (isoString: string): string => {
   return `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}/${d.getFullYear()}`
 }
 
-/** Relative date for recent matches (e.g. "2 giờ trước", "Hôm qua"). */
+/** Relative date for recent matches (e.g. "2 giờ trước" / "2h ago"). */
 export const formatRelativeDate = (isoString: string): string => {
   const d = parseLocalDate(isoString)
   const now = new Date()
@@ -82,12 +84,12 @@ export const formatRelativeDate = (isoString: string): string => {
     const diffHours = Math.floor(diffTime / (1000 * 60 * 60))
     if (diffHours === 0) {
       const diffMins = Math.floor(diffTime / (1000 * 60))
-      return diffMins <= 1 ? 'Vừa xong' : `${diffMins} phút trước`
+      return diffMins <= 1 ? t('relativeTime.justNow') : t('relativeTime.minutesAgo', { count: diffMins })
     }
-    return `${diffHours} giờ trước`
+    return t('relativeTime.hoursAgo', { count: diffHours })
   }
-  if (diffDays === 1) return 'Hôm qua'
-  if (diffDays < 7) return `${diffDays} ngày trước`
+  if (diffDays === 1) return t('relativeTime.yesterday')
+  if (diffDays < 7) return t('relativeTime.daysAgo', { count: diffDays })
   return formatDate(isoString)
 }
 
@@ -119,9 +121,15 @@ export const formatDateTime = (isoString: string): string => {
 export const toLocalMonthString = (input: Date | string = new Date()): string =>
   toLocalDateString(input).slice(0, 7)
 
-/** Format `'YYYY-MM'` as `'Tháng MM/YYYY'`. */
+/** Format `'YYYY-MM'` as `'Tháng MM/YYYY'` (vi) or `'MMM YYYY'` (en). */
 export const formatMonthYear = (monthKey: string): string => {
   const [year = '', month = ''] = monthKey.split('-')
+  if (getLocale() === 'en') {
+    const d = new Date(Number(year), Number(month) - 1, 1)
+    if (!Number.isNaN(d.getTime())) {
+      return new Intl.DateTimeFormat('en-US', { month: 'short', year: 'numeric' }).format(d)
+    }
+  }
   return `Tháng ${month}/${year}`
 }
 

@@ -3,6 +3,7 @@ import type { BatchSession, Player, Season } from '@/domain/types'
 import { reverseBatchSession } from '@/services/elo'
 import { localDateToIso } from '@/services/format'
 import { useDataStore } from '@/data/provider'
+import { t } from '@/i18n'
 
 /** Season CRUD + season-scoped session CRUD, backed by the injected DataStore. */
 export function useSeasonsManager() {
@@ -47,11 +48,11 @@ export function useSeasonsManager() {
     isSaving.value = true
     try {
       const name = input.name.trim()
-      if (!name) return { error: 'Vui lòng nhập tên mùa giải.' }
+      if (!name) return { error: t('errors.enterSeasonName') }
       if (!input.start_date || !input.end_date)
-        return { error: 'Vui lòng nhập đầy đủ thời gian bắt đầu và kết thúc.' }
+        return { error: t('errors.enterSeasonDates') }
       if (input.end_date < input.start_date)
-        return { error: 'Thời gian kết thúc phải sau thời gian bắt đầu.' }
+        return { error: t('errors.endDateBeforeStart') }
 
       const season: Season = {
         _id: 'season_' + Date.now(),
@@ -68,7 +69,7 @@ export function useSeasonsManager() {
       } catch (err) {
         console.error('Lưu mùa giải mới thất bại.', err)
         await load()
-        return { error: 'Lưu mùa giải mới thất bại, vui lòng thử lại.' }
+        return { error: t('errors.createSeasonFailed') }
       }
       return { season }
     } finally {
@@ -89,14 +90,14 @@ export function useSeasonsManager() {
     isSaving.value = true
     try {
       const name = input.name.trim()
-      if (!name) return { error: 'Vui lòng nhập tên mùa giải.' }
+      if (!name) return { error: t('errors.enterSeasonName') }
       if (!input.start_date || !input.end_date)
-        return { error: 'Vui lòng nhập đầy đủ thời gian bắt đầu và kết thúc.' }
+        return { error: t('errors.enterSeasonDates') }
       if (input.end_date < input.start_date)
-        return { error: 'Thời gian kết thúc phải sau thời gian bắt đầu.' }
+        return { error: t('errors.endDateBeforeStart') }
 
       const season = seasons.value.find((s) => s._id === input._id)
-      if (!season) return { error: 'Không tìm thấy mùa giải cần sửa.' }
+      if (!season) return { error: t('errors.seasonNotFoundEdit') }
 
       const updatedSeason: Season = {
         ...season,
@@ -113,7 +114,7 @@ export function useSeasonsManager() {
       } catch (err) {
         console.error('Cập nhật mùa giải thất bại.', err)
         await load()
-        return { error: 'Cập nhật mùa giải thất bại, vui lòng thử lại.' }
+        return { error: t('errors.updateSeasonFailed') }
       }
       return { season: updatedSeason }
     } finally {
@@ -126,7 +127,7 @@ export function useSeasonsManager() {
     const count = sessionsForSeason(id).length
     if (count > 0) {
       return {
-        error: `Mùa giải này còn ${count} buổi chơi, vui lòng chuyển hoặc xóa các buổi chơi trước.`,
+        error: t('errors.deleteSeasonHasSessions', { count }),
       }
     }
     deletingSeasonId.value = id
@@ -137,7 +138,7 @@ export function useSeasonsManager() {
     } catch (err) {
       console.error('Xóa mùa giải thất bại.', err)
       await load()
-      return { error: 'Xóa mùa giải thất bại, vui lòng thử lại.' }
+      return { error: t('errors.deleteSeasonFailed') }
     } finally {
       deletingSeasonId.value = null
     }
@@ -155,7 +156,7 @@ export function useSeasonsManager() {
     isSaving.value = true
     try {
       const session = sessions.value.find((s) => s._id === input._id)
-      if (!session) return { error: 'Không tìm thấy buổi chơi cần sửa.' }
+      if (!session) return { error: t('errors.sessionNotFoundEdit') }
 
       const updatedSession: BatchSession = {
         ...session,
@@ -171,7 +172,7 @@ export function useSeasonsManager() {
       } catch (err) {
         console.error('Cập nhật buổi chơi thất bại.', err)
         await load()
-        return { error: 'Cập nhật buổi chơi thất bại, vui lòng thử lại.' }
+        return { error: t('errors.updateSessionFailed') }
       }
       return { session: updatedSession }
     } finally {
@@ -187,7 +188,7 @@ export function useSeasonsManager() {
   const deleteSession = async (id: string): Promise<{ deleted?: boolean; error?: string }> => {
     if (deletingSessionId.value !== null || isSaving.value) return {}
     const session = sessions.value.find((s) => s._id === id)
-    if (!session) return { error: 'Không tìm thấy buổi chơi cần xóa.' }
+    if (!session) return { error: t('errors.sessionNotFoundDelete') }
 
     deletingSessionId.value = id
     try {
@@ -215,7 +216,7 @@ export function useSeasonsManager() {
           }
         }
         await load()
-        return { error: 'Xóa buổi chơi thất bại, vui lòng thử lại.' }
+        return { error: t('errors.deleteSessionFailed') }
       }
 
       players.value = nextPlayers

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import { ELO_PER_MATCH, GUEST_NAME, isGuestId, makeGuestId } from '@/domain/constants'
+import { ELO_PER_MATCH, isGuestId, makeGuestId } from '@/domain/constants'
 import type { BatchSession, MatchRecord, Player } from '@/domain/types'
 import type { ActionResult } from '@/composables/useAdminManager'
 import {
@@ -8,6 +8,9 @@ import {
   toLocalDateString,
   toLocalDateTimeInput,
 } from '@/services/format'
+import { useI18n } from '@/i18n'
+
+const { t } = useI18n()
 
 const SCORE_PRESETS = ['6-4', '6-3', '6-2', '6-1', '6-0', '7-5', '7-6']
 
@@ -104,7 +107,7 @@ watch(
 )
 
 const getParticipantName = (id: string) =>
-  isGuestId(id) ? GUEST_NAME : (props.players.find((p) => p._id === id)?.name ?? id)
+  isGuestId(id) ? t('common.guest') : (props.players.find((p) => p._id === id)?.name ?? id)
 
 const toggleWinner = (id: string) => {
   const idx = form.value.winnerIds.indexOf(id)
@@ -156,7 +159,7 @@ const handleSubmit = async () => {
       return
     }
     if (!data) return
-    props.onNotify('Đã cập nhật trận đấu và tính lại Elo!')
+    props.onNotify(t('adminMatches.updatedToast'))
     emit('close')
   } else {
     const { data, error } = await props.onCreate({
@@ -172,7 +175,7 @@ const handleSubmit = async () => {
       return
     }
     if (!data) return
-    props.onNotify('Đã thêm trận đấu và cập nhật Elo!')
+    props.onNotify(t('adminMatches.addedToast'))
     emit('close')
   }
 }
@@ -187,14 +190,14 @@ const handleSubmit = async () => {
       class="w-full max-w-xl max-h-[92vh] bg-slate-900 border border-slate-700 rounded-2xl shadow-2xl overflow-hidden flex flex-col">
       <div class="px-5 py-4 border-b border-slate-800 flex items-center justify-between shrink-0">
         <h3 class="text-base font-extrabold text-slate-100">
-          {{ isEditing ? 'Sửa trận đấu (tự động tính lại Elo)' : 'Thêm trận đấu mới' }}
+          {{ isEditing ? t('adminMatches.modalEditTitle') : t('adminMatches.modalAddTitle') }}
         </h3>
         <button
           type="button"
           @click="closeModal"
           :disabled="isSaving"
           class="w-8 h-8 rounded-full bg-slate-800 text-slate-300 hover:text-slate-100 flex items-center justify-center cursor-pointer disabled:opacity-50"
-          aria-label="Đóng">
+          :aria-label="t('common.close')">
           ✕
         </button>
       </div>
@@ -208,9 +211,9 @@ const handleSubmit = async () => {
 
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div class="space-y-1.5">
-            <label class="block text-xs uppercase font-bold text-slate-400 tracking-wider"
-              >Thời gian thi đấu</label
-            >
+            <label class="block text-xs uppercase font-bold text-slate-400 tracking-wider">{{
+              t('adminMatches.playedAt')
+            }}</label>
             <input
               v-model="form.playedAt"
               type="datetime-local"
@@ -218,13 +221,13 @@ const handleSubmit = async () => {
           </div>
 
           <div class="space-y-1.5">
-            <label class="block text-xs uppercase font-bold text-slate-400 tracking-wider"
-              >Buổi chơi</label
-            >
+            <label class="block text-xs uppercase font-bold text-slate-400 tracking-wider">{{
+              t('adminMatches.session')
+            }}</label>
             <select
               v-model="form.sessionId"
               class="w-full bg-slate-950 border border-slate-700/80 text-sm font-medium text-slate-100 px-3.5 py-2.5 rounded-xl focus:outline-none focus:border-lime-500/70">
-              <option :value="null">Không gắn buổi chơi</option>
+              <option :value="null">{{ t('adminMatches.noSessionOption') }}</option>
               <option v-for="s in sortedSessions" :key="s._id" :value="s._id">
                 {{ formatDate(s.date) }} · {{ s.note }}
               </option>
@@ -235,7 +238,8 @@ const handleSubmit = async () => {
         <!-- Winners -->
         <div class="space-y-2">
           <label class="block text-xs uppercase font-bold text-slate-400 tracking-wider">
-            Đội Thắng <span class="text-slate-500 normal-case">(chọn 1–2 người)</span>
+            {{ t('home.winnersTeam') }}
+            <span class="text-slate-500 normal-case">{{ t('home.pickOneToTwo') }}</span>
           </label>
           <div class="flex flex-wrap gap-2">
             <button
@@ -257,7 +261,7 @@ const handleSubmit = async () => {
               v-for="gid in form.winnerIds.filter((id) => isGuestId(id))"
               :key="gid"
               class="inline-flex items-center gap-1.5 pl-3 pr-1.5 py-1 rounded-xl border text-xs font-bold bg-emerald-500/20 border-emerald-500/50 text-emerald-200">
-              <span>Vãng lai</span>
+              <span>{{ t('common.guest') }}</span>
               <button
                 type="button"
                 @click="removeWinner(gid)"
@@ -271,18 +275,19 @@ const handleSubmit = async () => {
               type="button"
               @click="addGuestWinner"
               class="px-3 py-1.5 rounded-xl border border-dashed border-slate-600 text-xs font-bold text-slate-300 hover:border-lime-500/60 hover:text-lime-400 cursor-pointer">
-              + Vãng lai
+              + {{ t('common.guest') }}
             </button>
           </div>
           <p v-if="form.winnerIds.length > 0" class="text-xs text-emerald-400 font-semibold">
-            Đã chọn: {{ form.winnerIds.map(getParticipantName).join(' & ') }}
+            {{ t('common.selected') }}: {{ form.winnerIds.map(getParticipantName).join(' & ') }}
           </p>
         </div>
 
         <!-- Losers -->
         <div class="space-y-2">
           <label class="block text-xs uppercase font-bold text-slate-400 tracking-wider">
-            Đội Thua <span class="text-slate-500 normal-case">(chọn 1–2 người)</span>
+            {{ t('home.losersTeam') }}
+            <span class="text-slate-500 normal-case">{{ t('home.pickOneToTwo') }}</span>
           </label>
           <div class="flex flex-wrap gap-2">
             <button
@@ -304,7 +309,7 @@ const handleSubmit = async () => {
               v-for="gid in form.loserIds.filter((id) => isGuestId(id))"
               :key="gid"
               class="inline-flex items-center gap-1.5 pl-3 pr-1.5 py-1 rounded-xl border text-xs font-bold bg-red-500/20 border-red-500/50 text-red-200">
-              <span>Vãng lai</span>
+              <span>{{ t('common.guest') }}</span>
               <button
                 type="button"
                 @click="removeLoser(gid)"
@@ -318,20 +323,20 @@ const handleSubmit = async () => {
               type="button"
               @click="addGuestLoser"
               class="px-3 py-1.5 rounded-xl border border-dashed border-slate-600 text-xs font-bold text-slate-300 hover:border-red-500/60 hover:text-red-400 cursor-pointer">
-              + Vãng lai
+              + {{ t('common.guest') }}
             </button>
           </div>
           <p v-if="form.loserIds.length > 0" class="text-xs text-red-400 font-semibold">
-            Đã chọn: {{ form.loserIds.map(getParticipantName).join(' & ') }}
+            {{ t('common.selected') }}: {{ form.loserIds.map(getParticipantName).join(' & ') }}
           </p>
         </div>
 
         <!-- Score & Elo Change -->
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div class="space-y-1.5">
-            <label class="block text-xs uppercase font-bold text-slate-400 tracking-wider"
-              >Tỷ số</label
-            >
+            <label class="block text-xs uppercase font-bold text-slate-400 tracking-wider">{{
+              t('adminMatches.score')
+            }}</label>
             <div class="flex flex-wrap gap-1.5 mb-1.5">
               <button
                 v-for="sc in SCORE_PRESETS"
@@ -350,21 +355,23 @@ const handleSubmit = async () => {
             <input
               v-model="form.score"
               type="text"
-              placeholder="VD: 6-4"
+              :placeholder="t('adminMatches.scorePlaceholder')"
               class="w-full bg-slate-950 text-sm text-slate-100 px-3.5 py-2 rounded-xl border border-slate-700/80 focus:outline-none focus:border-lime-500/70" />
           </div>
 
           <div class="space-y-1.5">
-            <label class="block text-xs uppercase font-bold text-slate-400 tracking-wider"
-              >Điểm Elo cộng/trừ</label
-            >
+            <label class="block text-xs uppercase font-bold text-slate-400 tracking-wider">{{
+              t('adminMatches.eloChange')
+            }}</label>
             <input
               v-model.number="form.eloChange"
               type="number"
               step="0.05"
               min="0"
               class="w-full bg-slate-950 text-sm text-slate-100 px-3.5 py-2.5 rounded-xl border border-slate-700/80 focus:outline-none focus:border-lime-500/70" />
-            <p class="text-[11px] text-slate-500">Mặc định hệ thống là {{ ELO_PER_MATCH }}</p>
+            <p class="text-[11px] text-slate-500">
+              {{ t('adminMatches.eloDefaultHint', { value: ELO_PER_MATCH }) }}
+            </p>
           </div>
         </div>
 
@@ -374,7 +381,7 @@ const handleSubmit = async () => {
             @click="closeModal"
             :disabled="isSaving"
             class="px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-sm font-bold cursor-pointer disabled:opacity-50">
-            Hủy
+            {{ t('common.cancel') }}
           </button>
           <button
             type="submit"
@@ -394,7 +401,11 @@ const handleSubmit = async () => {
                 d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" />
             </svg>
             <span>{{
-              isSaving ? 'Đang lưu...' : isEditing ? 'Lưu & tính lại Elo' : 'Thêm trận đấu'
+              isSaving
+                ? t('common.saving')
+                : isEditing
+                  ? t('adminMatches.saveAndRecalc')
+                  : t('adminMatches.addButton')
             }}</span>
           </button>
         </div>
