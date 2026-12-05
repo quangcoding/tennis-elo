@@ -12,6 +12,8 @@ export function usePlayersManager() {
   const players = ref<Player[]>([])
   const searchQuery = ref('')
   const sortBy = ref<PlayersSortBy>('name')
+  const isSaving = ref(false)
+  const deletingPlayerId = ref<string | null>(null)
 
   const load = async () => {
     try {
@@ -50,35 +52,41 @@ export function usePlayersManager() {
     name: string
     initial_score: number
   }): Promise<{ player?: Player; error?: string }> => {
-    const name = input.name.trim()
-    const initialScore = Number(input.initial_score)
-
-    if (!name) return { error: 'Vui lòng nhập tên tuyển thủ.' }
-    if (nameExists(name)) return { error: 'Tên tuyển thủ đã tồn tại trong danh sách.' }
-    if (isNaN(initialScore) || initialScore < 0)
-      return { error: 'Điểm Elo ban đầu phải là một số lớn hơn hoặc bằng 0.' }
-
-    const player: Player = {
-      _id: 'p_' + Date.now(),
-      name,
-      initial_score: initialScore,
-      current_score: initialScore,
-      created_at: new Date().toISOString(),
-      matches_played: 0,
-      wins: 0,
-      losses: 0,
-      history: [initialScore],
-    }
-
+    if (isSaving.value || deletingPlayerId.value !== null) return {}
+    isSaving.value = true
     try {
-      await store.players.create(player)
-      players.value.push(player)
-    } catch (err) {
-      console.error('Lưu tuyển thủ mới thất bại.', err)
-      await load()
-      return { error: 'Lưu tuyển thủ mới thất bại, vui lòng thử lại.' }
+      const name = input.name.trim()
+      const initialScore = Number(input.initial_score)
+
+      if (!name) return { error: 'Vui lòng nhập tên tuyển thủ.' }
+      if (nameExists(name)) return { error: 'Tên tuyển thủ đã tồn tại trong danh sách.' }
+      if (isNaN(initialScore) || initialScore < 0)
+        return { error: 'Điểm Elo ban đầu phải là một số lớn hơn hoặc bằng 0.' }
+
+      const player: Player = {
+        _id: 'p_' + Date.now(),
+        name,
+        initial_score: initialScore,
+        current_score: initialScore,
+        created_at: new Date().toISOString(),
+        matches_played: 0,
+        wins: 0,
+        losses: 0,
+        history: [initialScore],
+      }
+
+      try {
+        await store.players.create(player)
+        players.value.push(player)
+      } catch (err) {
+        console.error('Lưu tuyển thủ mới thất bại.', err)
+        await load()
+        return { error: 'Lưu tuyển thủ mới thất bại, vui lòng thử lại.' }
+      }
+      return { player }
+    } finally {
+      isSaving.value = false
     }
-    return { player }
   }
 
   /** Update a player; returns an error message on validation failure. */
@@ -88,59 +96,71 @@ export function usePlayersManager() {
     initial_score: number
     current_score: number
   }): Promise<{ player?: Player; error?: string }> => {
-    const name = input.name.trim()
-    const initialScore = Number(input.initial_score)
-    const currentScore = Number(input.current_score)
-
-    if (!name) return { error: 'Vui lòng nhập tên tuyển thủ.' }
-    if (nameExists(name, input._id))
-      return { error: 'Tên tuyển thủ đã tồn tại trong danh sách.' }
-    if (isNaN(initialScore) || initialScore < 0 || isNaN(currentScore) || currentScore < 0)
-      return { error: 'Điểm Elo phải là số lớn hơn hoặc bằng 0.' }
-
-    const player = players.value.find((p) => p._id === input._id)
-    if (!player) return { error: 'Không tìm thấy tuyển thủ cần sửa.' }
-
-    const updatedHistory = [...player.history]
-    if (player.initial_score !== initialScore && updatedHistory.length > 0) {
-      updatedHistory[0] = initialScore
-    }
-    const updatedPlayer: Player = {
-      ...player,
-      name,
-      initial_score: initialScore,
-      current_score: currentScore,
-      history: updatedHistory,
-    }
-
+    if (isSaving.value || deletingPlayerId.value !== null) return {}
+    isSaving.value = true
     try {
-      await store.players.update(updatedPlayer)
-      const idx = players.value.findIndex((p) => p._id === updatedPlayer._id)
-      if (idx !== -1) players.value[idx] = updatedPlayer
-    } catch (err) {
-      console.error('Cập nhật tuyển thủ thất bại.', err)
-      await load()
-      return { error: 'Cập nhật tuyển thủ thất bại, vui lòng thử lại.' }
+      const name = input.name.trim()
+      const initialScore = Number(input.initial_score)
+      const currentScore = Number(input.current_score)
+
+      if (!name) return { error: 'Vui lòng nhập tên tuyển thủ.' }
+      if (nameExists(name, input._id))
+        return { error: 'Tên tuyển thủ đã tồn tại trong danh sách.' }
+      if (isNaN(initialScore) || initialScore < 0 || isNaN(currentScore) || currentScore < 0)
+        return { error: 'Điểm Elo phải là số lớn hơn hoặc bằng 0.' }
+
+      const player = players.value.find((p) => p._id === input._id)
+      if (!player) return { error: 'Không tìm thấy tuyển thủ cần sửa.' }
+
+      const updatedHistory = [...player.history]
+      if (player.initial_score !== initialScore && updatedHistory.length > 0) {
+        updatedHistory[0] = initialScore
+      }
+      const updatedPlayer: Player = {
+        ...player,
+        name,
+        initial_score: initialScore,
+        current_score: currentScore,
+        history: updatedHistory,
+      }
+
+      try {
+        await store.players.update(updatedPlayer)
+        const idx = players.value.findIndex((p) => p._id === updatedPlayer._id)
+        if (idx !== -1) players.value[idx] = updatedPlayer
+      } catch (err) {
+        console.error('Cập nhật tuyển thủ thất bại.', err)
+        await load()
+        return { error: 'Cập nhật tuyển thủ thất bại, vui lòng thử lại.' }
+      }
+      return { player: updatedPlayer }
+    } finally {
+      isSaving.value = false
     }
-    return { player: updatedPlayer }
   }
 
-  const deletePlayer = async (id: string): Promise<{ error?: string }> => {
+  const deletePlayer = async (id: string): Promise<{ deleted?: boolean; error?: string }> => {
+    if (deletingPlayerId.value !== null || isSaving.value) return {}
+    deletingPlayerId.value = id
     try {
       await store.players.remove(id)
       players.value = players.value.filter((p) => p._id !== id)
+      return { deleted: true }
     } catch (err) {
       console.error('Xóa tuyển thủ thất bại.', err)
       await load()
       return { error: 'Xóa tuyển thủ thất bại, vui lòng thử lại.' }
+    } finally {
+      deletingPlayerId.value = null
     }
-    return {}
   }
 
   return {
     players,
     searchQuery,
     sortBy,
+    isSaving,
+    deletingPlayerId,
     filteredPlayers,
     load,
     createPlayer,

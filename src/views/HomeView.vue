@@ -23,6 +23,9 @@ const {
   matchSeasonId,
   matchUpdateLoading,
   matchUpdateError,
+  matchSubmitLoading,
+  cancellingMatchId,
+  resetLoading,
   init,
   openAddMatch,
   resetToDefault: resetStore,
@@ -109,18 +112,21 @@ const getParticipantName = (id: string) =>
   isGuestId(id) ? GUEST_NAME : (players.value.find((p) => p._id === id)?.name.split(' ').pop() ?? '')
 
 const submitMatch = async () => {
+  if (matchSubmitLoading.value) return
   formError.value = ''
   const { success, error } = await recordMatch(winnerIds.value, loserIds.value, setScore.value)
   if (error) {
     formError.value = error
     return
   }
-  matchSuccessData.value = success!
+  if (!success) return
+  matchSuccessData.value = success
   winnerIds.value = []
   loserIds.value = []
 }
 
 const closeAddMatchModal = () => {
+  if (matchSubmitLoading.value) return
   showAddMatchModal.value = false
   matchSuccessData.value = null
   formError.value = ''
@@ -129,6 +135,7 @@ const closeAddMatchModal = () => {
 }
 
 const resetToDefault = async () => {
+  if (resetLoading.value) return
   if (
     !confirm(
       'Bạn có chắc muốn đặt lại dữ liệu mặc định ban đầu không? Toàn bộ lịch sử thêm mới sẽ bị xóa.',
@@ -167,6 +174,7 @@ const handleConfirmDayUpdate = async () => {
 }
 
 const handleCancelMatch = async (matchId: string) => {
+  if (cancellingMatchId.value !== null || matchUpdateLoading.value) return
   const { success, error } = await cancelMatch(matchId)
   if (error) {
     showToast(error, 'error')
@@ -299,11 +307,11 @@ const svgAreaPath = computed(() => {
           </button>
 
           <!-- Reset DB Action Button (dev only to protect production data) -->
-          <button v-if="isDev" @click="resetToDefault"
-            class="w-11 h-11 rounded-xl bg-slate-800/90 hover:bg-slate-700 active:scale-95 text-slate-300 hover:text-red-400 transition-all border border-slate-700/60 flex items-center justify-center cursor-pointer"
+          <button v-if="isDev" type="button" @click="resetToDefault" :disabled="resetLoading"
+            class="w-11 h-11 rounded-xl bg-slate-800/90 hover:bg-slate-700 active:scale-95 text-slate-300 hover:text-red-400 transition-all border border-slate-700/60 flex items-center justify-center cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed disabled:active:scale-100"
             title="Đặt lại dữ liệu mặc định (chỉ môi trường dev)">
             <!-- Refresh Icon -->
-            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <svg class="w-5 h-5" :class="{ 'animate-spin': resetLoading }" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
               <path stroke-linecap="round" stroke-linejoin="round"
                 d="M4 4v5h.582m15.356 2A8.001 8.001 0 1121.21 7.89M9 11l3-3 3 3m-3-3v12" />
             </svg>
@@ -682,10 +690,16 @@ const svgAreaPath = computed(() => {
                   </div>
                   <div class="flex items-center space-x-2 shrink-0">
                     <span class="font-mono text-sm font-bold text-lime-400">{{ m.score }}</span>
-                    <button @click="handleCancelMatch(m.id)"
-                      class="w-10 h-10 rounded-xl bg-slate-900 hover:bg-red-900/40 active:scale-95 text-slate-400 hover:text-red-400 transition-colors border border-slate-700/80 flex items-center justify-center cursor-pointer"
+                    <button type="button" @click="handleCancelMatch(m.id)"
+                      :disabled="cancellingMatchId !== null || matchUpdateLoading"
+                      class="w-10 h-10 rounded-xl bg-slate-900 hover:bg-red-900/40 active:scale-95 text-slate-400 hover:text-red-400 transition-colors border border-slate-700/80 flex items-center justify-center cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed disabled:active:scale-100"
                       title="Hủy bỏ trận đấu" aria-label="Hủy bỏ trận đấu">
-                      <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+                      <svg v-if="cancellingMatchId === m.id" class="w-4 h-4 animate-spin" fill="none" viewBox="0 0 24 24">
+                        <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                        <path class="opacity-75" fill="currentColor"
+                          d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"></path>
+                      </svg>
+                      <svg v-else class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
                         <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
                       </svg>
                     </button>
@@ -705,9 +719,10 @@ const svgAreaPath = computed(() => {
             </div>
 
             <!-- Confirm Elo update -->
-            <button @click="handleConfirmDayUpdate" :disabled="matchUpdateLoading" :class="[
+            <button type="button" @click="handleConfirmDayUpdate"
+              :disabled="matchUpdateLoading || cancellingMatchId !== null" :class="[
               'w-full flex items-center justify-center space-x-2 px-4 py-3.5 min-h-[52px] rounded-xl font-extrabold text-base transition-all shadow-lg',
-              matchUpdateLoading
+              matchUpdateLoading || cancellingMatchId !== null
                 ? 'bg-slate-800 text-slate-500 cursor-not-allowed'
                 : 'bg-slate-800 text-slate-100 hover:bg-slate-700 border border-slate-600/70 active:scale-[0.98] cursor-pointer',
             ]">
@@ -919,9 +934,14 @@ const svgAreaPath = computed(() => {
               </div>
 
               <!-- Submit button -->
-              <button @click="submitMatch"
-                class="w-full bg-gradient-to-r from-lime-400 to-emerald-500 text-slate-950 font-extrabold text-base py-3.5 min-h-[52px] rounded-xl hover:opacity-95 active:scale-[0.98] transition-all shadow-lg shadow-lime-500/15 focus:outline-none cursor-pointer">
-                Ghi Nhận &amp; Tính Elo
+              <button type="button" @click="submitMatch" :disabled="matchSubmitLoading"
+                class="w-full flex items-center justify-center gap-2 bg-gradient-to-r from-lime-400 to-emerald-500 text-slate-950 font-extrabold text-base py-3.5 min-h-[52px] rounded-xl hover:opacity-95 active:scale-[0.98] transition-all shadow-lg shadow-lime-500/15 focus:outline-none cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed disabled:active:scale-100">
+                <svg v-if="matchSubmitLoading" class="w-5 h-5 animate-spin" fill="none" viewBox="0 0 24 24">
+                  <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                  <path class="opacity-75" fill="currentColor"
+                    d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"></path>
+                </svg>
+                <span>{{ matchSubmitLoading ? 'Đang ghi nhận...' : 'Ghi Nhận & Tính Elo' }}</span>
               </button>
             </div>
 

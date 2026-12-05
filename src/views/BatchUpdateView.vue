@@ -16,6 +16,7 @@ const {
   batchSeasonId,
   batchSuccessData,
   batchError,
+  batchSubmitLoading,
   init,
   openBatch,
   toggleBatchOffline,
@@ -279,9 +280,14 @@ const goHome = () => {
           </div>
 
           <!-- Submit Button -->
-          <button @click="submitBatchUpdate"
-            class="w-full bg-gradient-to-r from-lime-400 to-emerald-500 text-slate-950 font-extrabold text-base py-3.5 min-h-[52px] rounded-xl hover:opacity-95 active:scale-[0.98] transition-all shadow-lg shadow-lime-500/15 focus:outline-none cursor-pointer">
-            Xác Nhận &amp; Cập Nhật Elo
+          <button type="button" @click="submitBatchUpdate" :disabled="batchSubmitLoading"
+            class="w-full flex items-center justify-center gap-2 bg-gradient-to-r from-lime-400 to-emerald-500 text-slate-950 font-extrabold text-base py-3.5 min-h-[52px] rounded-xl hover:opacity-95 active:scale-[0.98] transition-all shadow-lg shadow-lime-500/15 focus:outline-none cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed disabled:active:scale-100">
+            <svg v-if="batchSubmitLoading" class="w-5 h-5 animate-spin" fill="none" viewBox="0 0 24 24">
+              <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+              <path class="opacity-75" fill="currentColor"
+                d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"></path>
+            </svg>
+            <span>{{ batchSubmitLoading ? 'Đang cập nhật...' : 'Xác Nhận & Cập Nhật Elo' }}</span>
           </button>
         </div>
       </div>

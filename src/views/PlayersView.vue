@@ -12,6 +12,8 @@ const {
   players,
   searchQuery,
   sortBy,
+  isSaving,
+  deletingPlayerId,
   filteredPlayers,
   load,
   createPlayer,
@@ -41,13 +43,15 @@ const showToast = (message: string, type: 'success' | 'error' = 'success') => {
 
 // --- CRUD handlers (validation + persistence live in the composable) ---
 const handleCreatePlayer = async () => {
+  if (isSaving.value) return
   formError.value = ''
   const { player, error } = await createPlayer(addForm.value)
   if (error) {
     formError.value = error
     return
   }
-  showToast(`Đã thêm thành công tuyển thủ ${player!.name}!`)
+  if (!player) return
+  showToast(`Đã thêm thành công tuyển thủ ${player.name}!`)
   addForm.value.name = ''
   addForm.value.initial_score = 6.0
   showAddModal.value = false
@@ -65,17 +69,20 @@ const openEditModal = (player: Player) => {
 }
 
 const handleUpdatePlayer = async () => {
+  if (isSaving.value) return
   formError.value = ''
   const { player, error } = await updatePlayer(editForm.value)
   if (error) {
     formError.value = error
     return
   }
-  showToast(`Đã cập nhật thông tin tuyển thủ ${player!.name}!`)
+  if (!player) return
+  showToast(`Đã cập nhật thông tin tuyển thủ ${player.name}!`)
   showEditModal.value = false
 }
 
 const handleDeletePlayer = async (id: string, name: string) => {
+  if (deletingPlayerId.value !== null || isSaving.value) return
   const player = players.value.find((p) => p._id === id)
   if (!player) return
 
@@ -85,12 +92,12 @@ const handleDeletePlayer = async (id: string, name: string) => {
       : `Bạn có chắc chắn muốn xóa tuyển thủ ${name} khỏi danh sách?`
 
   if (confirm(message)) {
-    const { error } = await deletePlayer(id)
+    const { deleted, error } = await deletePlayer(id)
     if (error) {
       showToast(error, 'error')
       return
     }
-    showToast(`Đã xóa tuyển thủ ${name}!`)
+    if (deleted) showToast(`Đã xóa tuyển thủ ${name}!`)
   }
 }
 
@@ -270,14 +277,20 @@ const navigateToHome = (tab: 'leaderboard' | 'matches') => {
                 </svg>
                 <span>Sửa</span>
               </button>
-              <button @click="handleDeletePlayer(player._id, player.name)"
-                class="min-h-10 px-3.5 rounded-xl bg-slate-800 hover:bg-red-900/40 active:scale-95 text-slate-300 hover:text-red-400 transition-colors border border-slate-700 flex items-center gap-1.5 text-sm font-bold cursor-pointer"
+              <button type="button" @click="handleDeletePlayer(player._id, player.name)"
+                :disabled="deletingPlayerId !== null || isSaving"
+                class="min-h-10 px-3.5 rounded-xl bg-slate-800 hover:bg-red-900/40 active:scale-95 text-slate-300 hover:text-red-400 transition-colors border border-slate-700 flex items-center gap-1.5 text-sm font-bold cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed disabled:active:scale-100"
                 title="Xóa tuyển thủ">
-                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                <svg v-if="deletingPlayerId === player._id" class="w-4 h-4 animate-spin" fill="none" viewBox="0 0 24 24">
+                  <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                  <path class="opacity-75" fill="currentColor"
+                    d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"></path>
+                </svg>
+                <svg v-else class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
                   <path stroke-linecap="round" stroke-linejoin="round"
                     d="M14.74 9l-.346 9m-4.788 0L9.26 9m9.968-3.21c.342.052.682.107 1.022.166m-1.022-.165L18.16 19.673a2.25 2.25 0 01-2.244 2.077H8.084a2.25 2.25 0 01-2.244-2.077L4.772 5.79m14.456 0a48.108 48.108 0 00-3.478-.397m-12 .562c.34-.059.68-.114 1.022-.165m0 0a48.11 48.11 0 013.478-.397m7.5 0v-.916c0-1.18-.91-2.164-2.09-2.201a51.964 51.964 0 00-3.32 0c-1.18.037-2.09 1.022-2.09 2.201v.916m7.5 0a48.667 48.667 0 00-7.5 0" />
                 </svg>
-                <span>Xóa</span>
+                <span>{{ deletingPlayerId === player._id ? 'Đang xóa...' : 'Xóa' }}</span>
               </button>
             </div>
           </div>
@@ -331,8 +344,8 @@ const navigateToHome = (tab: 'leaderboard' | 'matches') => {
           <!-- Sheet Header -->
           <div class="px-5 pb-3 flex justify-between items-center shrink-0">
             <h2 class="text-lg font-extrabold text-slate-100">Thêm tuyển thủ mới</h2>
-            <button @click="showAddModal = false"
-              class="w-10 h-10 rounded-full bg-slate-800 text-slate-300 hover:text-slate-100 flex items-center justify-center cursor-pointer active:scale-95"
+            <button type="button" @click="!isSaving && (showAddModal = false)" :disabled="isSaving"
+              class="w-10 h-10 rounded-full bg-slate-800 text-slate-300 hover:text-slate-100 flex items-center justify-center cursor-pointer active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed"
               aria-label="Đóng">
               <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
@@ -363,15 +376,20 @@ const navigateToHome = (tab: 'leaderboard' | 'matches') => {
               <p class="text-xs text-slate-400">Mức điểm mặc định thường là 6.0 cho thành viên mới.</p>
             </div>
 
-            <button @click="handleCreatePlayer"
-              class="w-full py-3.5 min-h-[52px] bg-gradient-to-r from-lime-400 to-emerald-500 text-slate-950 rounded-xl font-extrabold text-base shadow-lg shadow-lime-500/15 active:scale-[0.98] transition-all mt-2 cursor-pointer">
-              Thêm tuyển thủ
+            <button type="button" @click="handleCreatePlayer" :disabled="isSaving"
+              class="w-full flex items-center justify-center gap-2 py-3.5 min-h-[52px] bg-gradient-to-r from-lime-400 to-emerald-500 text-slate-950 rounded-xl font-extrabold text-base shadow-lg shadow-lime-500/15 active:scale-[0.98] transition-all mt-2 cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed disabled:active:scale-100">
+              <svg v-if="isSaving" class="w-5 h-5 animate-spin" fill="none" viewBox="0 0 24 24">
+                <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                <path class="opacity-75" fill="currentColor"
+                  d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"></path>
+              </svg>
+              <span>{{ isSaving ? 'Đang thêm...' : 'Thêm tuyển thủ' }}</span>
             </button>
           </div>
         </div>
       </transition>
 
-      <div v-if="showAddModal" @click="showAddModal = false"
+      <div v-if="showAddModal" @click="!isSaving && (showAddModal = false)"
         class="absolute inset-0 bg-slate-950/80 backdrop-blur-sm z-30"></div>
 
       <!-- MODAL B: EDIT PLAYER SHEET -->
@@ -386,8 +404,8 @@ const navigateToHome = (tab: 'leaderboard' | 'matches') => {
           <!-- Sheet Header -->
           <div class="px-5 pb-3 flex justify-between items-center shrink-0">
             <h2 class="text-lg font-extrabold text-slate-100">Sửa thông tin tuyển thủ</h2>
-            <button @click="showEditModal = false"
-              class="w-10 h-10 rounded-full bg-slate-800 text-slate-300 hover:text-slate-100 flex items-center justify-center cursor-pointer active:scale-95"
+            <button type="button" @click="!isSaving && (showEditModal = false)" :disabled="isSaving"
+              class="w-10 h-10 rounded-full bg-slate-800 text-slate-300 hover:text-slate-100 flex items-center justify-center cursor-pointer active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed"
               aria-label="Đóng">
               <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
@@ -426,15 +444,20 @@ const navigateToHome = (tab: 'leaderboard' | 'matches') => {
                 quả tính toán Elo hệ thống.</p>
             </div>
 
-            <button @click="handleUpdatePlayer"
-              class="w-full py-3.5 min-h-[52px] bg-gradient-to-r from-lime-400 to-emerald-500 text-slate-950 rounded-xl font-extrabold text-base shadow-lg shadow-lime-500/15 active:scale-[0.98] transition-all mt-2 cursor-pointer">
-              Lưu thay đổi
+            <button type="button" @click="handleUpdatePlayer" :disabled="isSaving"
+              class="w-full flex items-center justify-center gap-2 py-3.5 min-h-[52px] bg-gradient-to-r from-lime-400 to-emerald-500 text-slate-950 rounded-xl font-extrabold text-base shadow-lg shadow-lime-500/15 active:scale-[0.98] transition-all mt-2 cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed disabled:active:scale-100">
+              <svg v-if="isSaving" class="w-5 h-5 animate-spin" fill="none" viewBox="0 0 24 24">
+                <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                <path class="opacity-75" fill="currentColor"
+                  d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"></path>
+              </svg>
+              <span>{{ isSaving ? 'Đang lưu...' : 'Lưu thay đổi' }}</span>
             </button>
           </div>
         </div>
       </transition>
 
-      <div v-if="showEditModal" @click="showEditModal = false"
+      <div v-if="showEditModal" @click="!isSaving && (showEditModal = false)"
         class="absolute inset-0 bg-slate-950/80 backdrop-blur-sm z-30"></div>
     </div>
   </div>
