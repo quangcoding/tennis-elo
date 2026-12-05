@@ -414,11 +414,16 @@ const navItems = computed(() => [
             v-else-if="activeTab === 'seasons'"
             :seasons="seasons"
             :sessions="sessions"
+            :players="players"
+            :matches="matches"
             :is-saving="isSaving"
             :deleting-id="deletingId"
             :on-create="createSeason"
             :on-update="updateSeason"
             :on-delete="deleteSeason"
+            :on-create-match="createMatch"
+            :on-update-match="updateMatch"
+            :on-delete-match="deleteMatch"
             :on-notify="showToast" />
 
           <AdminSessionsTab
@@ -432,6 +437,9 @@ const navItems = computed(() => [
             :on-create="createSession"
             :on-update="updateSession"
             :on-delete="deleteSession"
+            :on-create-match="createMatch"
+            :on-update-match="updateMatch"
+            :on-delete-match="deleteMatch"
             :on-notify="showToast" />
 
           <AdminMatchesTab

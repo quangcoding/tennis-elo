@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
+import AdminMatchModal from '@/components/admin/AdminMatchModal.vue'
+import AdminSessionMatchesList from '@/components/admin/AdminSessionMatchesList.vue'
 import type { BatchSession, MatchRecord, Player, Season } from '@/domain/types'
 import type { ActionResult } from '@/composables/useAdminManager'
 import { formatDate, toLocalDateString } from '@/services/format'
@@ -25,11 +27,30 @@ const props = defineProps<{
     offlinePlayerIds: string[]
   }) => Promise<ActionResult<BatchSession>>
   onDelete: (id: string) => Promise<ActionResult>
+  onCreateMatch: (input: {
+    winnerIds: string[]
+    loserIds: string[]
+    score: string
+    playedAt: string
+    sessionId: string | null
+    eloChange?: number
+  }) => Promise<ActionResult<MatchRecord>>
+  onUpdateMatch: (input: {
+    id: string
+    winnerIds: string[]
+    loserIds: string[]
+    score: string
+    playedAt: string
+    sessionId: string | null
+    eloChange: number
+  }) => Promise<ActionResult<MatchRecord>>
+  onDeleteMatch: (id: string) => Promise<ActionResult>
   onNotify: (message: string, type?: 'success' | 'error') => void
 }>()
 
 const searchQuery = ref('')
 const seasonFilter = ref<string>('all')
+const expandedSessionIds = ref<Set<string>>(new Set())
 
 const showModal = ref(false)
 const isEditing = ref(false)
@@ -42,6 +63,10 @@ const form = ref({
   offlinePlayerIds: [] as string[],
 })
 
+const showMatchModal = ref(false)
+const editingMatch = ref<MatchRecord | null>(null)
+const matchDefaultSessionId = ref<string | null>(null)
+
 const seasonNameMap = computed(() => new Map(props.seasons.map((s) => [s._id, s.name])))
 
 const filteredSessions = computed(() => {
@@ -49,7 +74,11 @@ const filteredSessions = computed(() => {
   return [...props.sessions]
     .filter((s) => {
       if (seasonFilter.value === 'none' && s.season_id !== null) return false
-      if (seasonFilter.value !== 'all' && seasonFilter.value !== 'none' && s.season_id !== seasonFilter.value)
+      if (
+        seasonFilter.value !== 'all' &&
+        seasonFilter.value !== 'none' &&
+        s.season_id !== seasonFilter.value
+      )
         return false
       if (!q) return true
       const seasonName = s.season_id ? (seasonNameMap.value.get(s.season_id) ?? '') : ''
@@ -62,6 +91,13 @@ const filteredSessions = computed(() => {
     })
     .sort((a, b) => b.date.localeCompare(a.date))
 })
+
+const toggleSession = (id: string) => {
+  const next = new Set(expandedSessionIds.value)
+  if (next.has(id)) next.delete(id)
+  else next.add(id)
+  expandedSessionIds.value = next
+}
 
 const matchCountFor = (sessionId: string) =>
   props.matches.filter((m) => m.session_id === sessionId).length
@@ -159,6 +195,37 @@ const handleDelete = async (session: BatchSession) => {
   }
   if (deleted) props.onNotify(`Đã xóa buổi chơi ngày ${formatDate(session.date)}!`)
 }
+
+const openAddMatchForSession = (sessionId: string) => {
+  editingMatch.value = null
+  matchDefaultSessionId.value = sessionId
+  showMatchModal.value = true
+}
+
+const openEditMatch = (match: MatchRecord) => {
+  editingMatch.value = match
+  matchDefaultSessionId.value = match.session_id
+  showMatchModal.value = true
+}
+
+const handleDeleteMatch = async (match: MatchRecord) => {
+  if (props.deletingId !== null || props.isSaving) return
+  const winners = match.winner_names?.join(' & ') ?? match.winner_name ?? ''
+  const losers = match.loser_names?.join(' & ') ?? match.loser_name ?? ''
+  if (
+    !confirm(
+      `Xóa trận ${winners} vs ${losers} (${match.score})? Điểm Elo đã cộng/trừ sẽ được hoàn tác.`,
+    )
+  )
+    return
+
+  const { deleted, error } = await props.onDeleteMatch(match.id)
+  if (error) {
+    props.onNotify(error, 'error')
+    return
+  }
+  if (deleted) props.onNotify('Đã xóa trận đấu và hoàn tác Elo!')
+}
 </script>
 
 <template>
@@ -239,92 +306,122 @@ const handleDelete = async (session: BatchSession) => {
             </tr>
           </thead>
           <tbody class="divide-y divide-slate-800/80 text-sm">
-            <tr
-              v-for="session in filteredSessions"
-              :key="session._id"
-              class="hover:bg-slate-800/35 transition-colors align-top">
-              <td class="py-3.5 px-4 whitespace-nowrap">
-                <p class="font-bold text-slate-100">{{ formatDate(session.date) }}</p>
-                <p class="text-xs text-lime-400 font-semibold">{{ session.quarter }}</p>
-              </td>
-              <td class="py-3.5 px-4 text-slate-200 max-w-xs">{{ session.note }}</td>
-              <td class="py-3.5 px-4 text-xs">
-                <span
-                  v-if="session.season_id && seasonNameMap.get(session.season_id)"
-                  class="px-2.5 py-1 rounded-lg bg-slate-800 text-slate-200 font-semibold border border-slate-700">
-                  {{ seasonNameMap.get(session.season_id) }}
-                </span>
-                <span v-else class="text-slate-500">—</span>
-              </td>
-              <td class="py-3.5 px-4 text-center font-mono font-bold text-slate-200">
-                {{ matchCountFor(session._id) }}
-              </td>
-              <td class="py-3.5 px-4">
-                <div class="flex flex-wrap gap-1.5 max-w-md">
-                  <span
-                    v-for="c in activeChangesFor(session)"
-                    :key="`act-${c.member_id}`"
-                    class="text-[11px] font-mono px-2 py-0.5 rounded-md border"
-                    :class="
-                      c.elo_gain >= 0
-                        ? 'bg-emerald-500/10 border-emerald-500/25 text-emerald-300'
-                        : 'bg-red-500/10 border-red-500/25 text-red-300'
-                    ">
-                    {{ c.name.split(' ').pop() }} {{ c.elo_gain >= 0 ? '+' : ''
-                    }}{{ c.elo_gain.toFixed(2) }}
-                  </span>
-                  <span
-                    v-for="c in offlineChangesFor(session)"
-                    :key="`off-${c.member_id}`"
-                    class="text-[11px] font-mono px-2 py-0.5 rounded-md bg-amber-500/10 border border-amber-500/30 text-amber-300">
-                    {{ c.name.split(' ').pop() }} Off ({{ c.elo_gain.toFixed(2) }})
-                  </span>
-                  <span
-                    v-if="
-                      activeChangesFor(session).length === 0 &&
-                      offlineChangesFor(session).length === 0
-                    "
-                    class="text-xs text-slate-500">
-                    Chưa có thay đổi
-                  </span>
-                </div>
-              </td>
-              <td class="py-3.5 px-4">
-                <div class="flex items-center justify-end gap-2">
-                  <button
-                    type="button"
-                    @click="openEditModal(session)"
-                    :disabled="isSaving || deletingId !== null"
-                    class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-blue-400 text-xs font-bold border border-slate-700 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed">
-                    Sửa
-                  </button>
-                  <button
-                    type="button"
-                    @click="handleDelete(session)"
-                    :disabled="deletingId !== null || isSaving"
-                    class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-red-900/40 text-slate-300 hover:text-red-400 text-xs font-bold border border-slate-700 flex items-center gap-1.5 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed">
+            <template v-for="session in filteredSessions" :key="session._id">
+              <tr
+                @click="toggleSession(session._id)"
+                class="hover:bg-slate-800/35 transition-colors align-top cursor-pointer select-none">
+                <td class="py-3.5 px-4 whitespace-nowrap">
+                  <div class="flex items-center gap-2">
                     <svg
-                      v-if="deletingId === session._id"
-                      class="w-3.5 h-3.5 animate-spin"
+                      class="w-4 h-4 text-slate-400 transition-transform duration-150 shrink-0"
+                      :class="{ 'rotate-90 text-lime-400': expandedSessionIds.has(session._id) }"
                       fill="none"
+                      stroke="currentColor"
+                      stroke-width="2.4"
                       viewBox="0 0 24 24">
-                      <circle
-                        class="opacity-25"
-                        cx="12"
-                        cy="12"
-                        r="10"
-                        stroke="currentColor"
-                        stroke-width="4" />
-                      <path
-                        class="opacity-75"
-                        fill="currentColor"
-                        d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" />
+                      <path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7" />
                     </svg>
-                    <span>{{ deletingId === session._id ? 'Đang xóa...' : 'Xóa' }}</span>
-                  </button>
-                </div>
-              </td>
-            </tr>
+                    <div>
+                      <p class="font-bold text-slate-100">{{ formatDate(session.date) }}</p>
+                      <p class="text-xs text-lime-400 font-semibold">{{ session.quarter }}</p>
+                    </div>
+                  </div>
+                </td>
+                <td class="py-3.5 px-4 text-slate-200 max-w-xs">{{ session.note }}</td>
+                <td class="py-3.5 px-4 text-xs">
+                  <span
+                    v-if="session.season_id && seasonNameMap.get(session.season_id)"
+                    class="px-2.5 py-1 rounded-lg bg-slate-800 text-slate-200 font-semibold border border-slate-700">
+                    {{ seasonNameMap.get(session.season_id) }}
+                  </span>
+                  <span v-else class="text-slate-500">—</span>
+                </td>
+                <td class="py-3.5 px-4 text-center font-mono font-bold text-slate-200">
+                  <span
+                    class="inline-block px-2.5 py-1 rounded-lg bg-slate-800/80 border border-slate-700/80 text-xs">
+                    {{ matchCountFor(session._id) }} trận
+                  </span>
+                </td>
+                <td class="py-3.5 px-4">
+                  <div class="flex flex-wrap gap-1.5 max-w-md">
+                    <span
+                      v-for="c in activeChangesFor(session)"
+                      :key="`act-${c.member_id}`"
+                      class="text-[11px] font-mono px-2 py-0.5 rounded-md border"
+                      :class="
+                        c.elo_gain >= 0
+                          ? 'bg-emerald-500/10 border-emerald-500/25 text-emerald-300'
+                          : 'bg-red-500/10 border-red-500/25 text-red-300'
+                      ">
+                      {{ c.name.split(' ').pop() }} {{ c.elo_gain >= 0 ? '+' : ''
+                      }}{{ c.elo_gain.toFixed(2) }}
+                    </span>
+                    <span
+                      v-for="c in offlineChangesFor(session)"
+                      :key="`off-${c.member_id}`"
+                      class="text-[11px] font-mono px-2 py-0.5 rounded-md bg-amber-500/10 border border-amber-500/30 text-amber-300">
+                      {{ c.name.split(' ').pop() }} Off ({{ c.elo_gain.toFixed(2) }})
+                    </span>
+                    <span
+                      v-if="
+                        activeChangesFor(session).length === 0 &&
+                        offlineChangesFor(session).length === 0
+                      "
+                      class="text-xs text-slate-500">
+                      Chưa có thay đổi
+                    </span>
+                  </div>
+                </td>
+                <td class="py-3.5 px-4" @click.stop>
+                  <div class="flex items-center justify-end gap-2">
+                    <button
+                      type="button"
+                      @click="openEditModal(session)"
+                      :disabled="isSaving || deletingId !== null"
+                      class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-blue-400 text-xs font-bold border border-slate-700 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed">
+                      Sửa
+                    </button>
+                    <button
+                      type="button"
+                      @click="handleDelete(session)"
+                      :disabled="deletingId !== null || isSaving"
+                      class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-red-900/40 text-slate-300 hover:text-red-400 text-xs font-bold border border-slate-700 flex items-center gap-1.5 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed">
+                      <svg
+                        v-if="deletingId === session._id"
+                        class="w-3.5 h-3.5 animate-spin"
+                        fill="none"
+                        viewBox="0 0 24 24">
+                        <circle
+                          class="opacity-25"
+                          cx="12"
+                          cy="12"
+                          r="10"
+                          stroke="currentColor"
+                          stroke-width="4" />
+                        <path
+                          class="opacity-75"
+                          fill="currentColor"
+                          d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" />
+                      </svg>
+                      <span>{{ deletingId === session._id ? 'Đang xóa...' : 'Xóa' }}</span>
+                    </button>
+                  </div>
+                </td>
+              </tr>
+
+              <tr v-if="expandedSessionIds.has(session._id)" class="bg-slate-950/60">
+                <td colspan="6" class="p-4">
+                  <AdminSessionMatchesList
+                    :session="session"
+                    :matches="matches"
+                    :is-saving="isSaving"
+                    :deleting-id="deletingId"
+                    @add-match="openAddMatchForSession"
+                    @edit-match="openEditMatch"
+                    @delete-match="handleDeleteMatch" />
+                </td>
+              </tr>
+            </template>
           </tbody>
         </table>
       </div>
@@ -335,15 +432,28 @@ const handleDelete = async (session: BatchSession) => {
       <div
         v-for="session in filteredSessions"
         :key="session._id"
-        class="bg-slate-900/90 border border-slate-800 rounded-2xl p-4 space-y-2.5">
+        @click="toggleSession(session._id)"
+        class="bg-slate-900/90 border border-slate-800 rounded-2xl p-4 space-y-2.5 cursor-pointer">
         <div class="flex items-start justify-between gap-2">
-          <div>
-            <p class="font-bold text-slate-100">{{ formatDate(session.date) }}</p>
-            <p class="text-xs text-slate-400">{{ session.note }}</p>
+          <div class="flex items-start gap-2 min-w-0">
+            <svg
+              class="w-4 h-4 text-slate-400 transition-transform duration-150 shrink-0 mt-1"
+              :class="{ 'rotate-90 text-lime-400': expandedSessionIds.has(session._id) }"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2.4"
+              viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7" />
+            </svg>
+            <div class="min-w-0">
+              <p class="font-bold text-slate-100">{{ formatDate(session.date) }}</p>
+              <p class="text-xs text-slate-400 truncate">{{ session.note }}</p>
+            </div>
           </div>
           <span class="text-xs font-bold text-lime-400 shrink-0">{{ session.quarter }}</span>
         </div>
-        <div class="flex flex-wrap items-center gap-2 text-xs">
+
+        <div class="flex flex-wrap items-center gap-2 text-xs pl-6">
           <span class="px-2 py-0.5 rounded bg-slate-800 text-slate-300">
             {{ matchCountFor(session._id) }} trận
           </span>
@@ -358,7 +468,8 @@ const handleDelete = async (session: BatchSession) => {
             {{ offlineChangesFor(session).length }} offline
           </span>
         </div>
-        <div class="flex justify-end gap-2 pt-2 border-t border-slate-800/80">
+
+        <div class="flex justify-end gap-2 pt-2 border-t border-slate-800/80" @click.stop>
           <button
             type="button"
             @click="openEditModal(session)"
@@ -390,6 +501,17 @@ const handleDelete = async (session: BatchSession) => {
             </svg>
             <span>{{ deletingId === session._id ? 'Đang xóa...' : 'Xóa' }}</span>
           </button>
+        </div>
+
+        <div v-if="expandedSessionIds.has(session._id)" class="pt-1" @click.stop>
+          <AdminSessionMatchesList
+            :session="session"
+            :matches="matches"
+            :is-saving="isSaving"
+            :deleting-id="deletingId"
+            @add-match="openAddMatchForSession"
+            @edit-match="openEditMatch"
+            @delete-match="handleDeleteMatch" />
         </div>
       </div>
     </div>
@@ -518,5 +640,18 @@ const handleDelete = async (session: BatchSession) => {
         </form>
       </div>
     </div>
+
+    <!-- Modal Create / Edit Match -->
+    <AdminMatchModal
+      :open="showMatchModal"
+      :match="editingMatch"
+      :default-session-id="matchDefaultSessionId"
+      :players="players"
+      :sessions="sessions"
+      :is-saving="isSaving"
+      :on-create="onCreateMatch"
+      :on-update="onUpdateMatch"
+      :on-notify="onNotify"
+      @close="showMatchModal = false" />
   </div>
 </template>
