@@ -697,7 +697,8 @@ export function useLeaderboard() {
     const set = new Set<string>([toLocalMonthString()])
     matches.value.forEach((m) => set.add(toLocalMonthString(m.played_at)))
     sessions.value.forEach((s) => set.add(toLocalMonthString(s.date)))
-    return [...set].sort((a, b) => b.localeCompare(a))
+    // Chronological order (oldest -> newest) so left/right matches ‹ (prev) and › (next)
+    return [...set].sort((a, b) => a.localeCompare(b))
   })
 
   const monthlyGainList = computed(() =>

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, onMounted, watch } from 'vue'
+import { ref, computed, nextTick, onMounted, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import type { MatchRecord, Player } from '@/domain/types'
 import { GUEST_NAME, isGuestId, makeGuestId } from '@/domain/constants'
@@ -33,7 +33,6 @@ const {
   seasons,
   currentTab,
   searchQuery,
-  filterGroup,
   sortBy,
   selectedMonth,
   matchDate,
@@ -92,6 +91,19 @@ const matchSuccessData = ref<MatchSuccess>(null)
 
 // Hovered chart point in details modal
 const hoveredChartPoint = ref<{ x: number; y: number; val: number; idx: number } | null>(null)
+const monthPillsContainer = ref<HTMLElement | null>(null)
+
+const scrollActiveMonthIntoView = async () => {
+  await nextTick()
+  const activePill = monthPillsContainer.value?.querySelector<HTMLElement>(
+    `[data-month="${selectedMonth.value}"]`,
+  )
+  activePill?.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' })
+}
+
+watch([selectedMonth, currentTab], ([ , tab ]) => {
+  if (tab === 'monthly_gain') void scrollActiveMonthIntoView()
+})
 
 // --- Initialization ---
 onMounted(async () => {
@@ -442,9 +454,9 @@ const svgAreaPath = computed(() => {
         <div
           v-show="currentTab === 'leaderboard' || currentTab === 'monthly_gain'"
           class="px-4 py-2 sticky top-0 bg-slate-900/95 backdrop-blur-md border-b border-slate-800/60 z-20">
-          <!-- Leaderboard Controls: 2 compact rows -->
-          <div v-show="currentTab === 'leaderboard'" class="space-y-2">
-            <!-- Row 1: Search + Compact Sort -->
+          <!-- Leaderboard Controls: single compact row -->
+          <div v-show="currentTab === 'leaderboard'">
+            <!-- Search + Compact Sort -->
             <div class="flex items-center gap-2">
               <div class="relative flex-1 min-w-0">
                 <span class="absolute inset-y-0 left-0 flex items-center pl-3 pointer-events-none text-slate-400">
@@ -485,23 +497,6 @@ const svgAreaPath = computed(() => {
                 </span>
               </div>
             </div>
-
-            <!-- Row 2: Segmented Filter Bar -->
-            <div class="grid grid-cols-4 gap-1 bg-slate-950/90 p-1 rounded-xl border border-slate-800/90">
-              <button v-for="grp in [
-                { id: 'all', label: 'Tất cả' },
-                { id: 'high', label: 'Top' },
-                { id: 'mid', label: 'Trung' },
-                { id: 'low', label: 'F0' },
-              ]" :key="grp.id" type="button" @click="filterGroup = grp.id as any" :class="[
-                'h-8 text-xs font-bold rounded-lg transition-all cursor-pointer active:scale-95',
-                filterGroup === grp.id
-                  ? 'bg-lime-500 text-slate-950 shadow-sm shadow-lime-500/20'
-                  : 'text-slate-400 hover:text-slate-200',
-              ]">
-                {{ grp.label }}
-              </button>
-            </div>
           </div>
 
           <!-- Monthly Top Gain Controls: Compact Bar + Conditional Quick Pills -->
@@ -540,9 +535,10 @@ const svgAreaPath = computed(() => {
             </div>
 
             <!-- Quick Month Pills (only shown when > 1 month has data) -->
-            <div v-if="availableMonths.length > 1"
+            <div v-if="availableMonths.length > 1" ref="monthPillsContainer"
               class="flex items-center gap-1.5 overflow-x-auto no-scrollbar scroll-smooth">
-              <button v-for="m in availableMonths" :key="m" type="button" @click="selectedMonth = m" :class="[
+              <button v-for="m in availableMonths" :key="m" :data-month="m" type="button"
+                @click="selectedMonth = m" :class="[
                 'text-[11px] font-bold px-2.5 h-7 rounded-lg border transition-all shrink-0 cursor-pointer active:scale-95',
                 selectedMonth === m
                   ? 'bg-lime-500 border-lime-500 text-slate-950'
