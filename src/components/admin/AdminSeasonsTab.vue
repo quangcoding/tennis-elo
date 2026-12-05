@@ -1,10 +1,13 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
-import AdminMatchModal from '@/components/admin/AdminMatchModal.vue'
-import AdminSessionMatchesList from '@/components/admin/AdminSessionMatchesList.vue'
+import { computed, defineAsyncComponent, ref } from 'vue'
 import type { BatchSession, MatchRecord, Player, Season } from '@/domain/types'
 import type { ActionResult } from '@/composables/useAdminManager'
 import { formatDate } from '@/services/format'
+
+const AdminMatchModal = defineAsyncComponent(() => import('@/components/admin/AdminMatchModal.vue'))
+const AdminSessionMatchesList = defineAsyncComponent(
+  () => import('@/components/admin/AdminSessionMatchesList.vue'),
+)
 
 const props = defineProps<{
   seasons: Season[]
@@ -659,8 +662,9 @@ const handleDeleteMatch = async (match: MatchRecord) => {
       </div>
     </div>
 
-    <!-- Modal Create / Edit Match -->
+    <!-- Modal Create / Edit Match (lazy-loaded on first open) -->
     <AdminMatchModal
+      v-if="showMatchModal"
       :open="showMatchModal"
       :match="editingMatch"
       :default-session-id="matchDefaultSessionId"

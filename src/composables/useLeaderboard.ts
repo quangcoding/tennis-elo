@@ -70,13 +70,21 @@ export function useLeaderboard() {
   const resetLoading = ref(false)
 
   // --- Data loading ---
+  const playersLoading = ref(false)
+  const secondaryLoading = ref(false)
+  const secondaryLoaded = ref(false)
+  let secondaryInFlight: Promise<void> | null = null
+
   const loadPlayers = async () => {
+    playersLoading.value = true
     try {
       const data = await store.players.getAll()
       players.value = data.length > 0 ? data : structuredClone(DEFAULT_PLAYERS)
     } catch (err) {
       console.error('Không tải được người chơi, dùng dữ liệu mặc định.', err)
       players.value = structuredClone(DEFAULT_PLAYERS)
+    } finally {
+      playersLoading.value = false
     }
   }
 
@@ -107,8 +115,32 @@ export function useLeaderboard() {
     }
   }
 
+  /** Fast first paint for the Leaderboard tab: fetches players only. */
+  const initLeaderboard = async () => {
+    await loadPlayers()
+  }
+
+  /** Lazy-loads matches, seasons, and sessions on demand (deduplicated). */
+  const ensureSecondaryLoaded = async (force = false) => {
+    if (secondaryLoaded.value && !force) return
+    if (secondaryInFlight && !force) {
+      await secondaryInFlight
+      return
+    }
+    secondaryLoading.value = true
+    secondaryInFlight = Promise.all([loadMatches(), loadSeasons(), loadSessions()])
+      .then(() => {
+        secondaryLoaded.value = true
+      })
+      .finally(() => {
+        secondaryLoading.value = false
+        secondaryInFlight = null
+      })
+    await secondaryInFlight
+  }
+
   const init = async () => {
-    await Promise.all([loadPlayers(), loadMatches(), loadSeasons(), loadSessions()])
+    await Promise.all([loadPlayers(), ensureSecondaryLoaded(true)])
   }
 
   const findActiveSeason = (date: string) =>
@@ -742,8 +774,13 @@ export function useLeaderboard() {
     batchError,
     batchSubmitLoading,
     resetLoading,
+    playersLoading,
+    secondaryLoading,
+    secondaryLoaded,
     // lifecycle / actions
     init,
+    initLeaderboard,
+    ensureSecondaryLoaded,
     openAddMatch,
     openBatch,
     resetBatchResult,

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, nextTick, onMounted, watch } from 'vue'
+import { ref, computed, defineAsyncComponent, nextTick, onMounted, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import type { MatchRecord, Player } from '@/domain/types'
 import { GUEST_NAME, isGuestId, makeGuestId } from '@/domain/constants'
@@ -11,9 +11,11 @@ import {
   getInitials,
   toLocalMonthString,
 } from '@/services/format'
-import AdminPinPad from '@/components/AdminPinPad.vue'
 import { useAdminAuth } from '@/composables/useAdminAuth'
+import { useInfiniteList } from '@/composables/useInfiniteList'
 import { useLeaderboard, type MatchSuccess } from '@/composables/useLeaderboard'
+
+const AdminPinPad = defineAsyncComponent(() => import('@/components/AdminPinPad.vue'))
 
 const route = useRoute()
 const router = useRouter()
@@ -42,7 +44,11 @@ const {
   matchSubmitLoading,
   cancellingMatchId,
   resetLoading,
-  init,
+  playersLoading,
+  secondaryLoading,
+  secondaryLoaded,
+  initLeaderboard,
+  ensureSecondaryLoaded,
   openAddMatch,
   resetToDefault: resetStore,
   submitMatch: recordMatch,
@@ -101,9 +107,22 @@ const scrollActiveMonthIntoView = async () => {
   activePill?.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' })
 }
 
-watch([selectedMonth, currentTab], ([ , tab ]) => {
-  if (tab === 'monthly_gain') void scrollActiveMonthIntoView()
+watch([selectedMonth, currentTab], ([, tab]) => {
+  if (tab === 'monthly_gain') {
+    void ensureSecondaryLoaded()
+    void scrollActiveMonthIntoView()
+  } else if (tab === 'matches') {
+    void ensureSecondaryLoaded()
+  }
 })
+
+const {
+  visibleItems: visibleMatchDays,
+  hasMore: hasMoreMatchDays,
+  remainingCount: remainingMatchDays,
+  sentinelRef: matchesSentinelRef,
+  loadMore: loadMoreMatchDays,
+} = useInfiniteList(matchesByDay, { initialSize: 5, step: 5 })
 
 // --- Initialization ---
 onMounted(async () => {
@@ -115,7 +134,13 @@ onMounted(async () => {
   } else if (route.query.tab === 'leaderboard') {
     currentTab.value = 'leaderboard'
   }
-  await init()
+
+  // Fast first paint: fetch players immediately; load matches/seasons/sessions lazily unless needed now.
+  const tasks: Promise<void>[] = [initLeaderboard()]
+  if (currentTab.value !== 'leaderboard') {
+    tasks.push(ensureSecondaryLoaded())
+  }
+  await Promise.all(tasks)
 })
 
 watch(
@@ -246,6 +271,7 @@ const openPlayerDetails = (player: Player) => {
   activePlayer.value = player
   hoveredChartPoint.value = null
   showDetailModal.value = true
+  void ensureSecondaryLoaded()
 }
 
 // --- FAB quick-action popover ---
@@ -253,6 +279,9 @@ const openFabMenu = () => {
   if (!checkAuth()) return
   openAddMatch()
   showFabMenu.value = true
+  void ensureSecondaryLoaded().then(() => {
+    openAddMatch()
+  })
 }
 const openAddMatchModal = () => {
   if (!checkAuth()) return
@@ -552,7 +581,22 @@ const svgAreaPath = computed(() => {
 
         <!-- Leaderboard List Tab -->
         <div v-show="currentTab === 'leaderboard'" class="px-4 pt-1 pb-6 space-y-3">
-          <div v-if="filteredPlayers.length === 0" class="text-center py-12 text-slate-400 text-sm">
+          <div v-if="playersLoading && players.length === 0" class="space-y-3">
+            <div v-for="n in 6" :key="n"
+              class="bg-slate-900/80 border border-slate-800 rounded-2xl p-3.5 flex items-center justify-between gap-3 animate-pulse min-h-[72px]">
+              <div class="flex items-center space-x-3">
+                <div class="w-7 h-5 rounded bg-slate-800"></div>
+                <div class="w-11 h-11 rounded-full bg-slate-800"></div>
+                <div class="space-y-2">
+                  <div class="w-28 h-4 rounded bg-slate-800"></div>
+                  <div class="w-20 h-3 rounded bg-slate-800/80"></div>
+                </div>
+              </div>
+              <div class="w-14 h-7 rounded-xl bg-slate-800"></div>
+            </div>
+          </div>
+
+          <div v-else-if="filteredPlayers.length === 0" class="text-center py-12 text-slate-400 text-sm">
             Không tìm thấy tay vợt phù hợp
           </div>
 
@@ -616,9 +660,24 @@ const svgAreaPath = computed(() => {
           </div>
         </div>
 
-        <!-- Monthly Top Gain Elo Tab -->
-        <div v-show="currentTab === 'monthly_gain'" class="px-4 pt-1 pb-6 space-y-3">
-          <div v-if="!monthlyStats.hasActivity"
+        <!-- Monthly Top Gain Elo Tab (lazy-mounted) -->
+        <div v-if="currentTab === 'monthly_gain'" class="px-4 pt-1 pb-6 space-y-3">
+          <div v-if="secondaryLoading && !secondaryLoaded" class="space-y-3">
+            <div v-for="n in 5" :key="n"
+              class="bg-slate-900/80 border border-slate-800 rounded-2xl p-3.5 flex items-center justify-between gap-3 animate-pulse min-h-[72px]">
+              <div class="flex items-center space-x-3">
+                <div class="w-7 h-5 rounded bg-slate-800"></div>
+                <div class="w-11 h-11 rounded-full bg-slate-800"></div>
+                <div class="space-y-2">
+                  <div class="w-28 h-4 rounded bg-slate-800"></div>
+                  <div class="w-24 h-3 rounded bg-slate-800/80"></div>
+                </div>
+              </div>
+              <div class="w-14 h-7 rounded-xl bg-slate-800"></div>
+            </div>
+          </div>
+
+          <div v-else-if="!monthlyStats.hasActivity"
             class="bg-slate-900/60 border border-slate-800 rounded-2xl py-12 px-4 text-center space-y-1.5">
             <p class="text-slate-300 text-sm font-bold">
               Chưa có trận đấu hoặc biến động Elo nào trong {{ formatMonthYear(selectedMonth) }}
@@ -699,8 +758,8 @@ const svgAreaPath = computed(() => {
           </template>
         </div>
 
-        <!-- Match History List Tab -->
-        <div v-show="currentTab === 'matches'" class="px-4 pt-3 pb-6 space-y-4">
+        <!-- Match History List Tab (lazy-mounted + infinite scroll) -->
+        <div v-if="currentTab === 'matches'" class="px-4 pt-3 pb-6 space-y-4">
           <div class="flex justify-between items-center">
             <h3 class="text-xs uppercase font-bold text-slate-400 tracking-wider">
               Lịch sử kết quả
@@ -708,66 +767,84 @@ const svgAreaPath = computed(() => {
             <span class="text-xs text-slate-400 font-semibold">Mới nhất trước</span>
           </div>
 
-          <div v-if="matches.length === 0" class="text-center py-12 text-slate-400 text-sm">
+          <div v-if="secondaryLoading && !secondaryLoaded" class="space-y-3">
+            <div v-for="n in 4" :key="n"
+              class="bg-slate-900/80 border border-slate-800 rounded-2xl p-4 space-y-2.5 animate-pulse">
+              <div class="w-40 h-4 rounded bg-slate-800"></div>
+              <div class="w-32 h-4 rounded bg-slate-800/80"></div>
+            </div>
+          </div>
+
+          <div v-else-if="matches.length === 0" class="text-center py-12 text-slate-400 text-sm">
             Chưa có trận đấu nào được ghi nhận.
           </div>
 
-          <!-- Grouped by play day (mỗi ngày = 1 buổi) -->
-          <div v-for="day in matchesByDay" :key="day.date" class="space-y-2.5">
-            <!-- Day header -->
-            <div class="flex items-center space-x-3 pt-2">
-              <div class="flex-1 h-px bg-slate-800"></div>
-              <span class="text-xs font-extrabold text-lime-400 uppercase tracking-wider">
-                Buổi {{ day.label }}
-              </span>
-              <span class="text-xs text-slate-400 font-bold">{{ day.matches.length }} trận</span>
-              <div class="flex-1 h-px bg-slate-800"></div>
-            </div>
+          <!-- Grouped by play day (mỗi ngày = 1 buổi), progressively loaded -->
+          <template v-else>
+            <div v-for="day in visibleMatchDays" :key="day.date" class="space-y-2.5">
+              <!-- Day header -->
+              <div class="flex items-center space-x-3 pt-2">
+                <div class="flex-1 h-px bg-slate-800"></div>
+                <span class="text-xs font-extrabold text-lime-400 uppercase tracking-wider">
+                  Buổi {{ day.label }}
+                </span>
+                <span class="text-xs text-slate-400 font-bold">{{ day.matches.length }} trận</span>
+                <div class="flex-1 h-px bg-slate-800"></div>
+              </div>
 
-            <div v-for="match in day.matches" :key="match.id"
-              class="bg-slate-900/80 border border-slate-800 rounded-2xl p-3.5 flex flex-col space-y-2 relative overflow-hidden">
-              <!-- Background indicator gradient -->
-              <div class="absolute top-0 bottom-0 left-0 w-1.5 bg-lime-500"></div>
+              <div v-for="match in day.matches" :key="match.id"
+                class="bg-slate-900/80 border border-slate-800 rounded-2xl p-3.5 flex flex-col space-y-2 relative overflow-hidden">
+                <!-- Background indicator gradient -->
+                <div class="absolute top-0 bottom-0 left-0 w-1.5 bg-lime-500"></div>
 
-              <div class="flex justify-between items-start gap-2 pl-1.5">
-                <div class="space-y-1.5 min-w-0">
-                  <!-- Winner Line -->
-                  <div class="flex items-center gap-2 flex-wrap">
-                    <span
-                      class="w-5 h-5 rounded-full bg-emerald-500/20 text-emerald-400 text-xs font-black flex items-center justify-center shrink-0">W</span>
-                    <span class="text-sm font-bold text-slate-100">{{
-                      getMatchWinnerNames(match)
-                    }}</span>
-                    <span class="text-xs font-mono text-emerald-400 font-bold">
-                      (+{{ match.elo_change.toFixed(2) }})
-                    </span>
+                <div class="flex justify-between items-start gap-2 pl-1.5">
+                  <div class="space-y-1.5 min-w-0">
+                    <!-- Winner Line -->
+                    <div class="flex items-center gap-2 flex-wrap">
+                      <span
+                        class="w-5 h-5 rounded-full bg-emerald-500/20 text-emerald-400 text-xs font-black flex items-center justify-center shrink-0">W</span>
+                      <span class="text-sm font-bold text-slate-100">{{
+                        getMatchWinnerNames(match)
+                      }}</span>
+                      <span class="text-xs font-mono text-emerald-400 font-bold">
+                        (+{{ match.elo_change.toFixed(2) }})
+                      </span>
+                    </div>
+                    <!-- Loser Line -->
+                    <div class="flex items-center gap-2 flex-wrap">
+                      <span
+                        class="w-5 h-5 rounded-full bg-red-500/20 text-red-400 text-xs font-black flex items-center justify-center shrink-0">L</span>
+                      <span class="text-sm font-semibold text-slate-300">{{
+                        getMatchLoserNames(match)
+                      }}</span>
+                      <span class="text-xs font-mono text-red-400 font-bold">
+                        (-{{ match.elo_change.toFixed(2) }})
+                      </span>
+                    </div>
                   </div>
-                  <!-- Loser Line -->
-                  <div class="flex items-center gap-2 flex-wrap">
-                    <span
-                      class="w-5 h-5 rounded-full bg-red-500/20 text-red-400 text-xs font-black flex items-center justify-center shrink-0">L</span>
-                    <span class="text-sm font-semibold text-slate-300">{{
-                      getMatchLoserNames(match)
-                    }}</span>
-                    <span class="text-xs font-mono text-red-400 font-bold">
-                      (-{{ match.elo_change.toFixed(2) }})
-                    </span>
-                  </div>
-                </div>
 
-                <!-- Score Indicator -->
-                <div class="text-right flex flex-col items-end justify-between gap-1.5 shrink-0">
-                  <span
-                    class="inline-block px-2.5 py-1 rounded-lg bg-slate-950 font-mono text-sm font-black text-lime-400 border border-lime-500/20">
-                    {{ match.score }}
-                  </span>
-                  <span class="text-xs text-slate-400 font-medium">{{
-                    formatRelativeDate(match.played_at)
-                  }}</span>
+                  <!-- Score Indicator -->
+                  <div class="text-right flex flex-col items-end justify-between gap-1.5 shrink-0">
+                    <span
+                      class="inline-block px-2.5 py-1 rounded-lg bg-slate-950 font-mono text-sm font-black text-lime-400 border border-lime-500/20">
+                      {{ match.score }}
+                    </span>
+                    <span class="text-xs text-slate-400 font-medium">{{
+                      formatRelativeDate(match.played_at)
+                    }}</span>
+                  </div>
                 </div>
               </div>
             </div>
-          </div>
+
+            <!-- Infinite scroll sentinel + manual Load More fallback -->
+            <div v-if="hasMoreMatchDays" ref="matchesSentinelRef" class="pt-2 text-center">
+              <button type="button" @click="loadMoreMatchDays"
+                class="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-bold border border-slate-700 cursor-pointer active:scale-95 transition-all">
+                Xem thêm {{ remainingMatchDays }} buổi cũ hơn
+              </button>
+            </div>
+          </template>
         </div>
       </div>
 
@@ -1431,7 +1508,11 @@ const svgAreaPath = computed(() => {
                 Lịch sử đấu gần đây
               </h3>
 
-              <div v-if="playerMatchHistory.length === 0" class="text-center py-6 text-sm text-slate-400">
+              <div v-if="secondaryLoading && !secondaryLoaded" class="text-center py-6 text-sm text-slate-400">
+                Đang tải lịch sử trận đấu...
+              </div>
+
+              <div v-else-if="playerMatchHistory.length === 0" class="text-center py-6 text-sm text-slate-400">
                 Chưa có dữ liệu trận đấu cho tay vợt này.
               </div>
 

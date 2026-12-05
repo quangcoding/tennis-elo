@@ -1,9 +1,11 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
-import AdminMatchModal from '@/components/admin/AdminMatchModal.vue'
+import { computed, defineAsyncComponent, ref, watch } from 'vue'
+import { useInfiniteList } from '@/composables/useInfiniteList'
 import type { BatchSession, MatchRecord, Player, Season } from '@/domain/types'
 import type { ActionResult } from '@/composables/useAdminManager'
 import { formatDate, formatDateTime } from '@/services/format'
+
+const AdminMatchModal = defineAsyncComponent(() => import('@/components/admin/AdminMatchModal.vue'))
 
 const props = defineProps<{
   matches: MatchRecord[]
@@ -76,6 +78,19 @@ const filteredMatches = computed(() => {
       )
     })
     .sort((a, b) => b.played_at.localeCompare(a.played_at))
+})
+
+const {
+  visibleItems: visibleMatches,
+  hasMore,
+  remainingCount,
+  sentinelRef,
+  loadMore,
+  reset: resetVisibleMatches,
+} = useInfiniteList(filteredMatches, { initialSize: 30, step: 30 })
+
+watch([searchQuery, seasonFilter, sessionFilter], () => {
+  resetVisibleMatches()
 })
 
 const winnerLabel = (m: MatchRecord) => m.winner_names?.join(' & ') ?? m.winner_name ?? ''
@@ -208,7 +223,7 @@ const handleDelete = async (match: MatchRecord) => {
           </thead>
           <tbody class="divide-y divide-slate-800/80 text-sm">
             <tr
-              v-for="match in filteredMatches"
+              v-for="match in visibleMatches"
               :key="match.id"
               class="hover:bg-slate-800/35 transition-colors">
               <td class="py-3 px-4 text-xs text-slate-300 whitespace-nowrap font-mono">
@@ -283,7 +298,7 @@ const handleDelete = async (match: MatchRecord) => {
     <!-- Mobile Cards -->
     <div v-if="filteredMatches.length > 0" class="md:hidden space-y-3">
       <div
-        v-for="match in filteredMatches"
+        v-for="match in visibleMatches"
         :key="match.id"
         class="bg-slate-900/90 border border-slate-800 rounded-2xl p-4 space-y-2.5">
         <div class="flex items-start justify-between gap-2">
@@ -341,8 +356,19 @@ const handleDelete = async (match: MatchRecord) => {
       </div>
     </div>
 
-    <!-- Modal Create / Edit Match -->
+    <!-- Infinite Scroll Sentinel + Manual Load More -->
+    <div v-if="hasMore" ref="sentinelRef" class="pt-1 text-center">
+      <button
+        type="button"
+        @click="loadMore"
+        class="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-bold border border-slate-700 cursor-pointer active:scale-95 transition-all">
+        Xem thêm {{ remainingCount }} trận đấu
+      </button>
+    </div>
+
+    <!-- Modal Create / Edit Match (lazy-loaded on first open) -->
     <AdminMatchModal
+      v-if="showModal"
       :open="showModal"
       :match="editingMatch"
       :players="players"

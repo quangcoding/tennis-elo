@@ -1,10 +1,14 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
-import AdminMatchModal from '@/components/admin/AdminMatchModal.vue'
-import AdminSessionMatchesList from '@/components/admin/AdminSessionMatchesList.vue'
+import { computed, defineAsyncComponent, ref, watch } from 'vue'
+import { useInfiniteList } from '@/composables/useInfiniteList'
 import type { BatchSession, MatchRecord, Player, Season } from '@/domain/types'
 import type { ActionResult } from '@/composables/useAdminManager'
 import { formatDate, toLocalDateString } from '@/services/format'
+
+const AdminMatchModal = defineAsyncComponent(() => import('@/components/admin/AdminMatchModal.vue'))
+const AdminSessionMatchesList = defineAsyncComponent(
+  () => import('@/components/admin/AdminSessionMatchesList.vue'),
+)
 
 const props = defineProps<{
   sessions: BatchSession[]
@@ -90,6 +94,19 @@ const filteredSessions = computed(() => {
       )
     })
     .sort((a, b) => b.date.localeCompare(a.date))
+})
+
+const {
+  visibleItems: visibleSessions,
+  hasMore,
+  remainingCount,
+  sentinelRef,
+  loadMore,
+  reset: resetVisibleSessions,
+} = useInfiniteList(filteredSessions, { initialSize: 20, step: 20 })
+
+watch([searchQuery, seasonFilter], () => {
+  resetVisibleSessions()
 })
 
 const toggleSession = (id: string) => {
@@ -306,7 +323,7 @@ const handleDeleteMatch = async (match: MatchRecord) => {
             </tr>
           </thead>
           <tbody class="divide-y divide-slate-800/80 text-sm">
-            <template v-for="session in filteredSessions" :key="session._id">
+            <template v-for="session in visibleSessions" :key="session._id">
               <tr
                 @click="toggleSession(session._id)"
                 class="hover:bg-slate-800/35 transition-colors align-top cursor-pointer select-none">
@@ -430,7 +447,7 @@ const handleDeleteMatch = async (match: MatchRecord) => {
     <!-- Mobile Cards -->
     <div v-if="filteredSessions.length > 0" class="md:hidden space-y-3">
       <div
-        v-for="session in filteredSessions"
+        v-for="session in visibleSessions"
         :key="session._id"
         @click="toggleSession(session._id)"
         class="bg-slate-900/90 border border-slate-800 rounded-2xl p-4 space-y-2.5 cursor-pointer">
@@ -514,6 +531,16 @@ const handleDeleteMatch = async (match: MatchRecord) => {
             @delete-match="handleDeleteMatch" />
         </div>
       </div>
+    </div>
+
+    <!-- Infinite Scroll Sentinel + Manual Load More -->
+    <div v-if="hasMore" ref="sentinelRef" class="pt-1 text-center">
+      <button
+        type="button"
+        @click="loadMore"
+        class="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-bold border border-slate-700 cursor-pointer active:scale-95 transition-all">
+        Xem thêm {{ remainingCount }} buổi chơi
+      </button>
     </div>
 
     <!-- Modal Create / Edit Session -->
@@ -641,8 +668,9 @@ const handleDeleteMatch = async (match: MatchRecord) => {
       </div>
     </div>
 
-    <!-- Modal Create / Edit Match -->
+    <!-- Modal Create / Edit Match (lazy-loaded on first open) -->
     <AdminMatchModal
+      v-if="showMatchModal"
       :open="showMatchModal"
       :match="editingMatch"
       :default-session-id="matchDefaultSessionId"

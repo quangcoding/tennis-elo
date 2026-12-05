@@ -1,13 +1,16 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, defineAsyncComponent, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import AdminMatchesTab from '@/components/admin/AdminMatchesTab.vue'
-import AdminPinPad from '@/components/AdminPinPad.vue'
-import AdminPlayersTab from '@/components/admin/AdminPlayersTab.vue'
-import AdminSeasonsTab from '@/components/admin/AdminSeasonsTab.vue'
-import AdminSessionsTab from '@/components/admin/AdminSessionsTab.vue'
 import { useAdminAuth } from '@/composables/useAdminAuth'
 import { useAdminManager } from '@/composables/useAdminManager'
+
+const AdminPinPad = defineAsyncComponent(() => import('@/components/AdminPinPad.vue'))
+const AdminPlayersTab = defineAsyncComponent(() => import('@/components/admin/AdminPlayersTab.vue'))
+const AdminSeasonsTab = defineAsyncComponent(() => import('@/components/admin/AdminSeasonsTab.vue'))
+const AdminSessionsTab = defineAsyncComponent(
+  () => import('@/components/admin/AdminSessionsTab.vue'),
+)
+const AdminMatchesTab = defineAsyncComponent(() => import('@/components/admin/AdminMatchesTab.vue'))
 
 type AdminTab = 'players' | 'seasons' | 'sessions' | 'matches'
 
