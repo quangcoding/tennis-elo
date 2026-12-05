@@ -41,9 +41,9 @@ const goHome = () => {
 </script>
 
 <template>
-  <div class="min-h-dvh bg-slate-950 text-slate-100 flex items-center justify-center p-0 md:p-6 font-sans">
+  <div class="fixed inset-0 overflow-hidden overscroll-none md:static md:min-h-dvh bg-slate-950 text-slate-100 flex items-center justify-center p-0 md:p-6 font-sans">
     <div
-      class="w-full md:max-w-md h-dvh md:h-[880px] bg-slate-900 shadow-2xl md:rounded-[40px] md:ring-8 md:ring-slate-800 overflow-hidden relative flex flex-col">
+      class="w-full md:max-w-md h-full md:h-[880px] bg-slate-900 shadow-2xl md:rounded-[40px] md:ring-8 md:ring-slate-800 overflow-hidden overscroll-none relative flex flex-col">
       <!-- Top Status Bar Mockup (Desktop only) -->
       <div
         class="hidden md:flex justify-between items-center px-8 pt-4 pb-2 bg-slate-900 text-xs font-medium text-slate-400 select-none z-10 shrink-0">
@@ -71,7 +71,7 @@ const goHome = () => {
       </header>
 
       <!-- Main Scrollable Content -->
-      <div class="flex-1 overflow-y-auto pb-8 bg-slate-900/20 px-4 pt-4 space-y-4">
+      <div class="flex-1 overflow-y-auto overscroll-y-contain touch-pan-y pb-8 bg-slate-900/20 px-4 pt-4 space-y-4">
         <!-- SUCCESS VIEW -->
         <div v-if="batchSuccessData" class="space-y-5 py-2 text-center">
           <div

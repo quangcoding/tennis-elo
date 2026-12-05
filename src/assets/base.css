@@ -6,12 +6,16 @@
 
   html {
     font-size: 16px;
+    overscroll-behavior: none;
+    overscroll-behavior-y: none;
     -webkit-text-size-adjust: 100%;
     -webkit-tap-highlight-color: transparent;
   }
 
   body {
     min-height: 100dvh;
+    overscroll-behavior: none;
+    overscroll-behavior-y: none;
     color: #f1f5f9;
     background-color: #020617;
     line-height: 1.5;

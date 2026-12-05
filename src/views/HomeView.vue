@@ -371,11 +371,11 @@ const svgAreaPath = computed(() => {
 </script>
 
 <template>
-  <!-- Responsive App Shell: Centered Phone Frame on Desktop, Full Bleed on Mobile -->
-  <div class="min-h-dvh bg-slate-950 text-slate-100 flex items-center justify-center p-0 md:p-6 font-sans">
+  <!-- Responsive App Shell: Centered Phone Frame on Desktop, Full Bleed Fixed on Mobile (prevents pull-to-refresh) -->
+  <div class="fixed inset-0 overflow-hidden overscroll-none md:static md:min-h-dvh bg-slate-950 text-slate-100 flex items-center justify-center p-0 md:p-6 font-sans">
     <!-- Phone Screen Container Mockup -->
     <div
-      class="w-full md:max-w-md h-dvh md:h-[880px] bg-slate-900 shadow-2xl md:rounded-[40px] md:ring-8 md:ring-slate-800 overflow-hidden relative flex flex-col">
+      class="w-full md:max-w-md h-full md:h-[880px] bg-slate-900 shadow-2xl md:rounded-[40px] md:ring-8 md:ring-slate-800 overflow-hidden overscroll-none relative flex flex-col">
       <!-- Top Status Bar Mockup (Only visible on desktop/rounded container to look super native) -->
       <div
         class="hidden md:flex justify-between items-center px-8 pt-4 pb-2 bg-slate-900 text-xs font-medium text-slate-400 select-none z-10 shrink-0">
@@ -463,7 +463,7 @@ const svgAreaPath = computed(() => {
       </header>
 
       <!-- Main Scrollable Content Box -->
-      <div class="flex-1 overflow-y-auto pb-28 bg-slate-900/20">
+      <div class="flex-1 overflow-y-auto overscroll-y-contain touch-pan-y pb-28 bg-slate-900/20">
         <!-- Global Toast Notification (when Quick Add Sheet is closed) -->
         <transition enter-active-class="transition duration-300 ease-out"
           enter-from-class="transform -translate-y-4 opacity-0" enter-to-class="transform translate-y-0 opacity-100"
@@ -913,7 +913,7 @@ const svgAreaPath = computed(() => {
         enter-to-class="transform translate-y-0" leave-active-class="transition duration-200 ease-in"
         leave-from-class="transform translate-y-0" leave-to-class="transform translate-y-full">
         <div v-if="isAdmin && showFabMenu"
-          class="absolute inset-x-0 bottom-0 max-h-[92%] bg-slate-900 border-t border-slate-700 rounded-t-3xl shadow-2xl z-40 overflow-y-auto flex flex-col pb-[calc(1.5rem+env(safe-area-inset-bottom))]">
+          class="absolute inset-x-0 bottom-0 max-h-[92%] bg-slate-900 border-t border-slate-700 rounded-t-3xl shadow-2xl z-40 overflow-y-auto overscroll-y-contain touch-pan-y flex flex-col pb-[calc(1.5rem+env(safe-area-inset-bottom))]">
           <!-- Drag Handle -->
           <div class="w-12 h-1.5 bg-slate-600 rounded-full mx-auto my-3 shrink-0"></div>
 
@@ -1064,7 +1064,7 @@ const svgAreaPath = computed(() => {
         enter-to-class="transform translate-y-0" leave-active-class="transition duration-200 ease-in"
         leave-from-class="transform translate-y-0" leave-to-class="transform translate-y-full">
         <div v-if="isAdmin && showAddMatchModal"
-          class="absolute inset-x-0 bottom-0 max-h-[90%] bg-slate-900 border-t border-slate-700 rounded-t-3xl shadow-2xl z-40 overflow-y-auto flex flex-col pb-[calc(1.5rem+env(safe-area-inset-bottom))]">
+          class="absolute inset-x-0 bottom-0 max-h-[90%] bg-slate-900 border-t border-slate-700 rounded-t-3xl shadow-2xl z-40 overflow-y-auto overscroll-y-contain touch-pan-y flex flex-col pb-[calc(1.5rem+env(safe-area-inset-bottom))]">
           <!-- Drag Handle -->
           <div class="w-12 h-1.5 bg-slate-600 rounded-full mx-auto my-3 shrink-0"></div>
 
@@ -1379,7 +1379,7 @@ const svgAreaPath = computed(() => {
         enter-to-class="transform translate-y-0" leave-active-class="transition duration-200 ease-in"
         leave-from-class="transform translate-y-0" leave-to-class="transform translate-y-full">
         <div v-if="showDetailModal && activePlayer"
-          class="absolute inset-x-0 bottom-0 h-[90%] bg-slate-900 border-t border-slate-700 rounded-t-3xl shadow-2xl z-40 overflow-y-auto flex flex-col pb-[calc(2rem+env(safe-area-inset-bottom))]">
+          class="absolute inset-x-0 bottom-0 h-[90%] bg-slate-900 border-t border-slate-700 rounded-t-3xl shadow-2xl z-40 overflow-hidden flex flex-col pb-[calc(2rem+env(safe-area-inset-bottom))]">
           <!-- Drag Handle -->
           <div class="w-12 h-1.5 bg-slate-600 rounded-full mx-auto my-3 shrink-0"></div>
 
@@ -1398,7 +1398,7 @@ const svgAreaPath = computed(() => {
           </div>
 
           <!-- Body details -->
-          <div class="flex-1 px-5 space-y-5 overflow-y-auto">
+          <div class="flex-1 px-5 space-y-5 overflow-y-auto overscroll-y-contain touch-pan-y">
             <!-- Player Avatar Header -->
             <div class="flex items-center space-x-4">
               <div :class="[
