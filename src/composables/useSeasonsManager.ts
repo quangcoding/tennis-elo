@@ -1,5 +1,5 @@
 import { ref } from 'vue'
-import type { BatchSession, Player, Season } from '@/domain/types'
+import type { BatchSession, EloReset, Player, Season } from '@/domain/types'
 import { reverseBatchSession } from '@/services/elo'
 import { localDateToIso } from '@/services/format'
 import { useDataStore } from '@/data/provider'
@@ -12,20 +12,23 @@ export function useSeasonsManager() {
   const seasons = ref<Season[]>([])
   const sessions = ref<BatchSession[]>([])
   const players = ref<Player[]>([])
+  const eloResets = ref<EloReset[]>([])
   const isSaving = ref(false)
   const deletingSeasonId = ref<string | null>(null)
   const deletingSessionId = ref<string | null>(null)
 
   const load = async () => {
     try {
-      const [seasonList, sessionList, playerList] = await Promise.all([
+      const [seasonList, sessionList, playerList, eloResetList] = await Promise.all([
         store.seasons.getAll(),
         store.sessions.getAll(),
         store.players.getAll(),
+        store.eloResets.getAll().catch(() => [] as EloReset[]),
       ])
       seasons.value = seasonList
       sessions.value = sessionList
       players.value = playerList
+      eloResets.value = eloResetList
     } catch (err) {
       console.error('Không tải được dữ liệu mùa giải.', err)
     }
@@ -193,7 +196,7 @@ export function useSeasonsManager() {
     deletingSessionId.value = id
     try {
       const updatedById = new Map(
-        reverseBatchSession(players.value, session).map((p) => [p._id, p]),
+        reverseBatchSession(players.value, session, eloResets.value).map((p) => [p._id, p]),
       )
       const nextPlayers = players.value.map((p) => updatedById.get(p._id) ?? p)
 

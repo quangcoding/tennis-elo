@@ -81,6 +81,14 @@ export interface Tournament {
   created_at: string | null
 }
 
+export interface EloReset {
+  _id: string
+  reset_date: string // YYYY-MM-DD (local date)
+  reset_score: number
+  note: string
+  created_at: string
+}
+
 /** One player's result within a batch session, derived from that day's recorded matches. */
 export interface BatchPlayerEntry {
   player_id: string

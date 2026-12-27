@@ -1,14 +1,16 @@
 import {
   DEFAULT_PLAYERS,
+  LOCAL_STORAGE_ELO_RESETS_KEY,
   LOCAL_STORAGE_MATCHES_KEY,
   LOCAL_STORAGE_PLAYERS_KEY,
   LOCAL_STORAGE_SEASONS_KEY,
   LOCAL_STORAGE_SESSIONS_KEY,
   LOCAL_STORAGE_TOURNAMENTS_KEY,
 } from '@/domain/constants'
-import type { BatchSession, MatchRecord, Player, Season, Tournament } from '@/domain/types'
+import type { BatchSession, EloReset, MatchRecord, Player, Season, Tournament } from '@/domain/types'
 import type {
   DataStore,
+  EloResetRepository,
   MatchRepository,
   PlayerRepository,
   SeasonRepository,
@@ -213,10 +215,42 @@ const tournaments: TournamentRepository = {
   },
 }
 
+const eloResets: EloResetRepository = {
+  async getAll() {
+    const list = read<EloReset[]>(LOCAL_STORAGE_ELO_RESETS_KEY, [])
+    return [...list].sort(
+      (a, b) =>
+        b.reset_date.localeCompare(a.reset_date) || b.created_at.localeCompare(a.created_at),
+    )
+  },
+
+  async create(reset) {
+    const list = read<EloReset[]>(LOCAL_STORAGE_ELO_RESETS_KEY, [])
+    list.unshift(reset)
+    write(LOCAL_STORAGE_ELO_RESETS_KEY, list)
+  },
+
+  async update(reset) {
+    const list = read<EloReset[]>(LOCAL_STORAGE_ELO_RESETS_KEY, [])
+    const idx = list.findIndex((r) => r._id === reset._id)
+    if (idx !== -1) list[idx] = reset
+    write(LOCAL_STORAGE_ELO_RESETS_KEY, list)
+  },
+
+  async remove(id) {
+    const list = read<EloReset[]>(LOCAL_STORAGE_ELO_RESETS_KEY, [])
+    write(
+      LOCAL_STORAGE_ELO_RESETS_KEY,
+      list.filter((r) => r._id !== id),
+    )
+  },
+}
+
 export const createLocalDataStore = (): DataStore => ({
   players,
   sessions,
   matches,
   seasons,
   tournaments,
+  eloResets,
 })

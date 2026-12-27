@@ -1,5 +1,5 @@
 import type { InjectionKey } from 'vue'
-import type { BatchSession, MatchRecord, Player, Season, Tournament } from '@/domain/types'
+import type { BatchSession, EloReset, MatchRecord, Player, Season, Tournament } from '@/domain/types'
 
 /**
  * Persistence contract for players. Swap the implementation (Supabase, REST,
@@ -49,6 +49,13 @@ export interface TournamentRepository {
   remove(id: string): Promise<void>
 }
 
+export interface EloResetRepository {
+  getAll(): Promise<EloReset[]>
+  create(reset: EloReset): Promise<void>
+  update(reset: EloReset): Promise<void>
+  remove(id: string): Promise<void>
+}
+
 /** Aggregate root injected into the app. */
 export interface DataStore {
   players: PlayerRepository
@@ -56,6 +63,7 @@ export interface DataStore {
   matches: MatchRepository
   seasons: SeasonRepository
   tournaments: TournamentRepository
+  eloResets: EloResetRepository
 }
 
 /** DI token used with Vue's provide/inject. */

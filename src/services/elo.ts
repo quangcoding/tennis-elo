@@ -1,9 +1,18 @@
-import { ELO_PER_MATCH, GUEST_NAME, MIN_SCORE, OFFLINE_PENALTY, isGuestId } from '@/domain/constants'
+import {
+  DEFAULT_RESET_SCORE,
+  ELO_PER_MATCH,
+  GUEST_NAME,
+  MAX_SCORE,
+  MIN_SCORE,
+  OFFLINE_PENALTY,
+  isGuestId,
+} from '@/domain/constants'
 import { t } from '@/i18n'
 import type {
   BatchPlayerEntry,
   BatchSession,
   BatchSessionChange,
+  EloReset,
   MatchRecord,
   Player,
   PlayerEloChange,
@@ -12,11 +21,28 @@ import {
   formatDate,
   getQuarter,
   localDateToIso,
+  parseLocalDate,
   toLocalDateString,
   toLocalMonthString,
 } from './format'
 
 const round2 = (n: number) => Math.round(n * 100) / 100
+
+const clampScore = (score: number): number => {
+  let next = round2(score)
+  if (MIN_SCORE !== null) next = Math.max(MIN_SCORE, next)
+  if (MAX_SCORE !== null) next = Math.min(MAX_SCORE, next)
+  return next
+}
+
+/** Return the most recent Elo reset checkpoint (largest `reset_date`, tie-break `created_at` desc). */
+export const getLatestEloReset = (eloResets: EloReset[] = []): EloReset | null => {
+  if (eloResets.length === 0) return null
+  return [...eloResets].sort(
+    (a, b) =>
+      b.reset_date.localeCompare(a.reset_date) || b.created_at.localeCompare(a.created_at),
+  )[0]!
+}
 
 /** Preview the Elo delta for a single batch entry (no side effects). */
 export const previewBatchElo = (entry: BatchPlayerEntry): number => {
@@ -49,11 +75,13 @@ export const computeBatchSession = (
     note?: string
     seasonId?: string | null
     existingSession?: BatchSession | null
+    latestReset?: EloReset | null
   },
 ): BatchComputation => {
   const sessionDate = localDateToIso(opts.date)
   const quarter = getQuarter(opts.date)
   const sessionId = opts.existingSession?._id ?? 'session_' + Date.now()
+  const isBeforeReset = Boolean(opts.latestReset && opts.date < opts.latestReset.reset_date)
   const prevChangesByPlayer = new Map<string, BatchSessionChange>(
     (opts.existingSession?.changes ?? []).map((c) => [c.member_id, c]),
   )
@@ -75,13 +103,22 @@ export const computeBatchSession = (
     let eloGain: number
     let eloAfter = player.current_score
 
-    if (entry.offline) {
+    if (isBeforeReset) {
+      // Pre-reset sessions only record snapshot metadata; they must not mutate post-reset Elo.
+      if (entry.offline) {
+        eloGain = wasOffline && prevChange ? prevChange.elo_gain : -OFFLINE_PENALTY
+        eloAfter = wasOffline && prevChange ? prevChange.elo_after : player.current_score
+      } else {
+        const losses = entry.games_played - entry.wins
+        eloGain = round2(entry.wins * ELO_PER_MATCH - losses * ELO_PER_MATCH)
+      }
+    } else if (entry.offline) {
       if (wasOffline && prevChange) {
         // Already penalized offline in the existing session for this day — avoid double penalty.
         eloGain = prevChange.elo_gain
         eloAfter = prevChange.elo_after
       } else {
-        const newScore = round2(Math.max(MIN_SCORE, player.current_score - OFFLINE_PENALTY))
+        const newScore = clampScore(player.current_score - OFFLINE_PENALTY)
         eloGain = round2(newScore - player.current_score)
         player.current_score = newScore
         player.history.push(newScore)
@@ -90,7 +127,7 @@ export const computeBatchSession = (
     } else {
       if (wasOffline && prevChange) {
         // Previously marked offline for this day and now unchecked — refund prior offline penalty.
-        player.current_score = round2(Math.max(MIN_SCORE, player.current_score - prevChange.elo_gain))
+        player.current_score = clampScore(player.current_score - prevChange.elo_gain)
         const historyIdx = player.history.lastIndexOf(prevChange.elo_after)
         if (historyIdx !== -1 && player.history.length > 1) {
           player.history.splice(historyIdx, 1)
@@ -115,19 +152,21 @@ export const computeBatchSession = (
   })
 
   // If a previously-offline player was omitted from `entries`, reverse their offline penalty cleanly.
-  prevChangesByPlayer.forEach((prevChange, memberId) => {
-    if (!prevChange.offline || handledIds.has(memberId)) return
-    const source = players.find((p) => p._id === memberId)
-    if (!source) return
+  if (!isBeforeReset) {
+    prevChangesByPlayer.forEach((prevChange, memberId) => {
+      if (!prevChange.offline || handledIds.has(memberId)) return
+      const source = players.find((p) => p._id === memberId)
+      if (!source) return
 
-    const player: Player = { ...source, history: [...source.history] }
-    player.current_score = round2(Math.max(MIN_SCORE, player.current_score - prevChange.elo_gain))
-    const historyIdx = player.history.lastIndexOf(prevChange.elo_after)
-    if (historyIdx !== -1 && player.history.length > 1) {
-      player.history.splice(historyIdx, 1)
-    }
-    updatedPlayers.push(player)
-  })
+      const player: Player = { ...source, history: [...source.history] }
+      player.current_score = clampScore(player.current_score - prevChange.elo_gain)
+      const historyIdx = player.history.lastIndexOf(prevChange.elo_after)
+      if (historyIdx !== -1 && player.history.length > 1) {
+        player.history.splice(historyIdx, 1)
+      }
+      updatedPlayers.push(player)
+    })
+  }
 
   const session: BatchSession = {
     _id: sessionId,
@@ -148,7 +187,16 @@ export const computeBatchSession = (
  * independently, so they're left untouched here.
  * Pure — callers commit the returned player snapshots via `players.saveAll`.
  */
-export const reverseBatchSession = (players: Player[], session: BatchSession): Player[] => {
+export const reverseBatchSession = (
+  players: Player[],
+  session: BatchSession,
+  eloResets: EloReset[] = [],
+): Player[] => {
+  const latestReset = getLatestEloReset(eloResets)
+  if (latestReset && toLocalDateString(session.date) < latestReset.reset_date) {
+    return []
+  }
+
   const updatedPlayers: Player[] = []
 
   session.changes.forEach((change) => {
@@ -158,7 +206,7 @@ export const reverseBatchSession = (players: Player[], session: BatchSession): P
     if (!source) return
 
     const player: Player = { ...source, history: [...source.history] }
-    player.current_score = round2(Math.max(MIN_SCORE, player.current_score - change.elo_gain))
+    player.current_score = clampScore(player.current_score - change.elo_gain)
 
     const historyIdx = player.history.lastIndexOf(change.elo_after)
     if (historyIdx !== -1 && player.history.length > 1) player.history.splice(historyIdx, 1)
@@ -180,8 +228,9 @@ export interface MatchComputation {
 
 /**
  * Pure single-match calculation (singles or doubles). Winners gain
- * ELO_PER_MATCH, losers lose the same (floored at MIN_SCORE). Returns the
- * match record plus updated (cloned) player states; callers commit them.
+ * ELO_PER_MATCH, losers lose the same (optionally clamped by `MIN_SCORE`/`MAX_SCORE`,
+ * currently disabled). Returns the match record plus updated (cloned) player states;
+ * callers commit them.
  *
  * `winnerIds`/`loserIds` may include guest ("vãng lai") ids — walk-in players
  * who aren't tracked members. Guests are kept in the match record (by name)
@@ -191,7 +240,13 @@ export const computeMatchResult = (
   players: Player[],
   winnerIds: string[],
   loserIds: string[],
-  opts: { score: string; playedAt: string; sessionId: string | null; eloChange?: number },
+  opts: {
+    score: string
+    playedAt: string
+    sessionId: string | null
+    eloChange?: number
+    latestReset?: EloReset | null
+  },
 ): MatchComputation => {
   const clone = (p: Player): Player => ({ ...p, history: [...p.history] })
   const resolveName = (id: string) => (isGuestId(id) ? GUEST_NAME : (players.find((p) => p._id === id)?.name ?? ''))
@@ -205,6 +260,9 @@ export const computeMatchResult = (
     .map(clone)
 
   const eloChange = opts.eloChange ?? ELO_PER_MATCH
+  const isBeforeReset = Boolean(
+    opts.latestReset && toLocalDateString(opts.playedAt) < opts.latestReset.reset_date,
+  )
 
   const winners: PlayerEloChange[] = []
   const losers: PlayerEloChange[] = []
@@ -212,18 +270,22 @@ export const computeMatchResult = (
   // Apply Elo changes — each player gets the full change (not split)
   winnerPlayers.forEach((p) => {
     const oldElo = p.current_score
-    p.current_score = round2(p.current_score + eloChange)
+    if (!isBeforeReset) {
+      p.current_score = clampScore(p.current_score + eloChange)
+      p.history.push(p.current_score)
+    }
     p.matches_played += 1
     p.wins += 1
-    p.history.push(p.current_score)
     winners.push({ name: p.name, oldElo, newElo: p.current_score })
   })
   loserPlayers.forEach((p) => {
     const oldElo = p.current_score
-    p.current_score = round2(Math.max(MIN_SCORE, p.current_score - eloChange))
+    if (!isBeforeReset) {
+      p.current_score = clampScore(p.current_score - eloChange)
+      p.history.push(p.current_score)
+    }
     p.matches_played += 1
     p.losses += 1
-    p.history.push(p.current_score)
     losers.push({ name: p.name, oldElo, newElo: p.current_score })
   })
 
@@ -250,17 +312,21 @@ export const computeMatchResult = (
 
 interface PlayerTimelineEvent {
   timestamp: number
+  priority: number // 0 for 'reset' (always runs before matches/offline on the same day), 1 for match/offline
   orderKey: string
   day: string
   month: string
-  kind: 'win' | 'loss' | 'offline'
+  kind: 'win' | 'loss' | 'offline' | 'reset'
   eloChange: number
+  resetScore?: number
 }
 
 const getPlayerTimelineEvents = (
   playerId: string,
   matches: MatchRecord[],
   sessions: BatchSession[],
+  eloResets: EloReset[] = [],
+  playerCreatedAt?: string,
 ): PlayerTimelineEvent[] => {
   const events: PlayerTimelineEvent[] = []
 
@@ -269,9 +335,25 @@ const getPlayerTimelineEvents = (
     const day = toLocalDateString(m.played_at)
     const month = toLocalMonthString(m.played_at)
     if (m.winner_ids.includes(playerId)) {
-      events.push({ timestamp, orderKey: m.id, day, month, kind: 'win', eloChange: m.elo_change })
+      events.push({
+        timestamp,
+        priority: 1,
+        orderKey: m.id,
+        day,
+        month,
+        kind: 'win',
+        eloChange: m.elo_change,
+      })
     } else if (m.loser_ids.includes(playerId)) {
-      events.push({ timestamp, orderKey: m.id, day, month, kind: 'loss', eloChange: m.elo_change })
+      events.push({
+        timestamp,
+        priority: 1,
+        orderKey: m.id,
+        day,
+        month,
+        kind: 'loss',
+        eloChange: m.elo_change,
+      })
     }
   })
 
@@ -280,6 +362,7 @@ const getPlayerTimelineEvents = (
     if (!change) return
     events.push({
       timestamp: new Date(s.date).getTime(),
+      priority: 1,
       orderKey: s._id,
       day: toLocalDateString(s.date),
       month: toLocalMonthString(s.date),
@@ -288,34 +371,75 @@ const getPlayerTimelineEvents = (
     })
   })
 
-  return events.sort((a, b) => a.timestamp - b.timestamp || a.orderKey.localeCompare(b.orderKey))
+  const createdDay = playerCreatedAt ? toLocalDateString(playerCreatedAt) : null
+  const earliestEventDay =
+    events.length > 0
+      ? events.reduce((min, ev) => (ev.day < min ? ev.day : min), events[0]!.day)
+      : null
+
+  eloResets.forEach((r) => {
+    // Existing players (created on/before reset_date, or with matches/offline before it)
+    // reset to `reset_score`; brand-new players added strictly after an old reset keep their custom `initial_score`.
+    const appliesToPlayer =
+      !createdDay ||
+      createdDay <= r.reset_date ||
+      (earliestEventDay !== null && earliestEventDay < r.reset_date)
+    if (!appliesToPlayer) return
+
+    events.push({
+      timestamp: parseLocalDate(r.reset_date).getTime(),
+      priority: 0,
+      orderKey: r._id,
+      day: r.reset_date,
+      month: r.reset_date.slice(0, 7),
+      kind: 'reset',
+      eloChange: 0,
+      resetScore: r.reset_score,
+    })
+  })
+
+  return events.sort(
+    (a, b) =>
+      a.day.localeCompare(b.day) ||
+      a.priority - b.priority ||
+      a.timestamp - b.timestamp ||
+      a.orderKey.localeCompare(b.orderKey),
+  )
 }
 
 const replayEventsFrom = (startScore: number, events: PlayerTimelineEvent[]) => {
   let score = startScore
-  const history = [startScore]
+  let history = [startScore]
   let matchesPlayed = 0
   let wins = 0
   let losses = 0
   let offlineCount = 0
+  let earnedDelta = 0
 
   events.forEach((ev) => {
+    if (ev.kind === 'reset') {
+      score = clampScore(ev.resetScore ?? DEFAULT_RESET_SCORE)
+      history = [score]
+      return
+    }
+    const prevScore = score
     if (ev.kind === 'win') {
-      score = round2(score + ev.eloChange)
+      score = clampScore(score + ev.eloChange)
       matchesPlayed += 1
       wins += 1
     } else if (ev.kind === 'loss') {
-      score = round2(Math.max(MIN_SCORE, score - ev.eloChange))
+      score = clampScore(score - ev.eloChange)
       matchesPlayed += 1
       losses += 1
     } else {
-      score = round2(Math.max(MIN_SCORE, score - ev.eloChange))
+      score = clampScore(score - ev.eloChange)
       offlineCount += 1
     }
+    earnedDelta = round2(earnedDelta + (score - prevScore))
     history.push(score)
   })
 
-  return { score, history, matchesPlayed, wins, losses, offlineCount }
+  return { score, history, matchesPlayed, wins, losses, offlineCount, earnedDelta }
 }
 
 export interface ReverseMatchContext {
@@ -323,13 +447,15 @@ export interface ReverseMatchContext {
   remainingMatches?: MatchRecord[]
   /** All sessions (used to include offline penalty events during timeline replay). */
   sessions?: BatchSession[]
+  /** All Elo reset checkpoints (so pre-reset cancellations do not shift post-reset Elo). */
+  eloResets?: EloReset[]
 }
 
 /**
  * Reverses a previously-recorded single match: undoes the Elo/stat change for
  * each real player involved (guests never had one to begin with) and accurately
  * rebuilds/shifts `history` even when:
- *  - a loser hit the `MIN_SCORE` floor (no over-refund above true pre-match Elo), or
+ *  - a player hit an optional `MIN_SCORE`/`MAX_SCORE` bound (currently disabled; no over-refund), or
  *  - the cancelled match is NOT the most recent match in the player's timeline.
  *
  * Pure — callers commit the returned player snapshots via `players.saveAll`
@@ -343,8 +469,11 @@ export const reverseMatchResult = (
   const clone = (p: Player): Player => ({ ...p, history: [...p.history] })
   const updatedPlayers: Player[] = []
   const matchTs = new Date(match.played_at).getTime()
+  const matchDay = toLocalDateString(match.played_at)
   const remainingMatches = context?.remainingMatches
   const sessions = context?.sessions ?? []
+  const eloResets = context?.eloResets ?? []
+  const latestReset = getLatestEloReset(eloResets)
 
   const reverseForPlayer = (id: string, isWinner: boolean) => {
     const source = players.find((p) => p._id === id)
@@ -352,9 +481,15 @@ export const reverseMatchResult = (
     const player = clone(source)
 
     // Regime 1: if the player's entire tracked timeline reproduces their current state,
-    // replay remaining matches + offline sessions from initial_score for exact Elo & history.
+    // replay remaining matches + offline sessions + resets from initial_score for exact Elo & history.
     if (remainingMatches) {
-      const fullEvents = getPlayerTimelineEvents(id, [...remainingMatches, match], sessions)
+      const fullEvents = getPlayerTimelineEvents(
+        id,
+        [...remainingMatches, match],
+        sessions,
+        eloResets,
+        player.created_at,
+      )
       const fullReplay = replayEventsFrom(player.initial_score, fullEvents)
       const timelineMatchesPlayer =
         fullReplay.score === player.current_score &&
@@ -364,7 +499,13 @@ export const reverseMatchResult = (
         fullReplay.history.length === player.history.length
 
       if (timelineMatchesPlayer) {
-        const nextEvents = getPlayerTimelineEvents(id, remainingMatches, sessions)
+        const nextEvents = getPlayerTimelineEvents(
+          id,
+          remainingMatches,
+          sessions,
+          eloResets,
+          player.created_at,
+        )
         const nextReplay = replayEventsFrom(player.initial_score, nextEvents)
         player.current_score = nextReplay.score
         player.history = nextReplay.history
@@ -376,15 +517,42 @@ export const reverseMatchResult = (
       }
     }
 
+    // If the cancelled match occurred before the latest reset, its Elo impact was already wiped.
+    if (latestReset && matchDay < latestReset.reset_date) {
+      player.matches_played = Math.max(0, player.matches_played - 1)
+      if (isWinner) player.wins = Math.max(0, player.wins - 1)
+      else player.losses = Math.max(0, player.losses - 1)
+      updatedPlayers.push(player)
+      return
+    }
+
     // Regime 2: legacy / manually-edited player (or called without full context).
     // Locate the cancelled match's index in `history` using later events, then replay
     // from the score right before that match so floor clamping & shifted points stay exact.
     const laterEvents = remainingMatches
-      ? getPlayerTimelineEvents(id, remainingMatches, sessions).filter(
+      ? getPlayerTimelineEvents(
+          id,
+          remainingMatches,
+          sessions,
+          eloResets,
+          player.created_at,
+        ).filter(
           (ev) =>
-            ev.timestamp > matchTs || (ev.timestamp === matchTs && ev.orderKey > match.id),
+            ev.day > matchDay ||
+            (ev.day === matchDay &&
+              (ev.priority > 1 ||
+                ev.timestamp > matchTs ||
+                (ev.timestamp === matchTs && ev.orderKey > match.id))),
         )
       : []
+
+    if (laterEvents.some((ev) => ev.kind === 'reset')) {
+      player.matches_played = Math.max(0, player.matches_played - 1)
+      if (isWinner) player.wins = Math.max(0, player.wins - 1)
+      else player.losses = Math.max(0, player.losses - 1)
+      updatedPlayers.push(player)
+      return
+    }
 
     const targetIdx = player.history.length - 1 - laterEvents.length
     if (targetIdx >= 1 && targetIdx < player.history.length) {
@@ -397,12 +565,16 @@ export const reverseMatchResult = (
       const prevScore =
         player.history.length >= 2 ? player.history[player.history.length - 2] : undefined
       if (isWinner) {
-        player.current_score = round2(Math.max(MIN_SCORE, player.current_score - match.elo_change))
-      } else if (player.current_score === MIN_SCORE && prevScore === MIN_SCORE) {
+        if (MAX_SCORE !== null && player.current_score === MAX_SCORE && prevScore === MAX_SCORE) {
+          player.current_score = MAX_SCORE
+        } else {
+          player.current_score = clampScore(player.current_score - match.elo_change)
+        }
+      } else if (MIN_SCORE !== null && player.current_score === MIN_SCORE && prevScore === MIN_SCORE) {
         // Clamped loss at MIN_SCORE applied 0 delta — do not over-refund.
         player.current_score = MIN_SCORE
       } else {
-        player.current_score = round2(player.current_score + match.elo_change)
+        player.current_score = clampScore(player.current_score + match.elo_change)
       }
       if (player.history.length > 1) {
         player.history.pop()
@@ -423,16 +595,23 @@ export const reverseMatchResult = (
 }
 
 /**
- * Replays every player's full timeline (matches + offline session penalties)
+ * Replays every player's full timeline (matches + offline session penalties + Elo resets)
  * starting from `player.initial_score`. Pure — callers persist via `saveAll`.
  */
 export const recalculateAllPlayers = (
   players: Player[],
   matches: MatchRecord[],
   sessions: BatchSession[],
+  eloResets: EloReset[] = [],
 ): Player[] =>
   players.map((player) => {
-    const events = getPlayerTimelineEvents(player._id, matches, sessions)
+    const events = getPlayerTimelineEvents(
+      player._id,
+      matches,
+      sessions,
+      eloResets,
+      player.created_at,
+    )
     const replayed = replayEventsFrom(player.initial_score, events)
     return {
       ...player,
@@ -458,27 +637,38 @@ export interface MonthlyPlayerGain {
 /**
  * Computes each player's net Elo gain during `monthKey` (`YYYY-MM`) by
  * replaying their chronological timeline up to the start of the month and
- * then across all events inside that month, respecting the `MIN_SCORE` floor.
+ * then across all events inside that month, respecting optional `MIN_SCORE`/`MAX_SCORE` bounds (currently disabled).
  */
 export const computeMonthlyEloGains = (
   players: Player[],
   matches: MatchRecord[],
   sessions: BatchSession[],
   monthKey: string,
+  eloResets: EloReset[] = [],
 ): MonthlyPlayerGain[] =>
   players
     .map((player) => {
-      const events = getPlayerTimelineEvents(player._id, matches, sessions)
+      const events = getPlayerTimelineEvents(
+        player._id,
+        matches,
+        sessions,
+        eloResets,
+        player.created_at,
+      )
       const beforeEvents = events.filter((ev) => ev.month < monthKey)
       const monthEvents = events.filter((ev) => ev.month === monthKey)
 
       const beforeReplay = replayEventsFrom(player.initial_score, beforeEvents)
       const monthReplay = replayEventsFrom(beforeReplay.score, monthEvents)
+      const startElo =
+        monthEvents[0]?.kind === 'reset'
+          ? clampScore(monthEvents[0].resetScore ?? DEFAULT_RESET_SCORE)
+          : beforeReplay.score
 
       return {
         player,
-        eloGain: round2(monthReplay.score - beforeReplay.score),
-        startElo: beforeReplay.score,
+        eloGain: monthReplay.earnedDelta,
+        startElo,
         endElo: monthReplay.score,
         matchesPlayed: monthReplay.matchesPlayed,
         wins: monthReplay.wins,
@@ -504,36 +694,45 @@ export const computeLatestSessionTrends = (
   players: Player[],
   matches: MatchRecord[],
   sessions: BatchSession[],
+  eloResets: EloReset[] = [],
 ): Map<string, number | null> => {
   const result = new Map<string, number | null>()
 
   let latestDay: string | null = null
-  matches.forEach((m) => {
+  for (const m of matches) {
     const day = toLocalDateString(m.played_at)
     if (!latestDay || day > latestDay) latestDay = day
-  })
-  sessions.forEach((s) => {
-    if (!s.changes.some((c) => c.offline)) return
+  }
+  for (const s of sessions) {
+    if (!s.changes.some((c) => c.offline)) continue
     const day = toLocalDateString(s.date)
     if (!latestDay || day > latestDay) latestDay = day
-  })
+  }
 
-  if (!latestDay) {
+  const latestReset = getLatestEloReset(eloResets)
+  if (!latestDay || (latestReset && latestDay < latestReset.reset_date)) {
     players.forEach((p) => result.set(p._id, null))
     return result
   }
 
+  const activeDay = latestDay
   players.forEach((player) => {
-    const events = getPlayerTimelineEvents(player._id, matches, sessions)
-    const dayEvents = events.filter((ev) => ev.day === latestDay)
-    if (dayEvents.length === 0) {
+    const events = getPlayerTimelineEvents(
+      player._id,
+      matches,
+      sessions,
+      eloResets,
+      player.created_at,
+    )
+    const dayEvents = events.filter((ev) => ev.day === activeDay)
+    if (!dayEvents.some((ev) => ev.kind !== 'reset')) {
       result.set(player._id, null)
       return
     }
-    const beforeEvents = events.filter((ev) => ev.day < latestDay!)
+    const beforeEvents = events.filter((ev) => ev.day < activeDay)
     const beforeReplay = replayEventsFrom(player.initial_score, beforeEvents)
     const dayReplay = replayEventsFrom(beforeReplay.score, dayEvents)
-    result.set(player._id, round2(dayReplay.score - beforeReplay.score))
+    result.set(player._id, dayReplay.earnedDelta)
   })
 
   return result

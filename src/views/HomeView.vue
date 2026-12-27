@@ -37,6 +37,7 @@ const {
   matches,
   seasons,
   tournaments,
+  latestEloReset,
   currentTab,
   searchQuery,
   sortBy,
@@ -565,6 +566,11 @@ const AWARD_META = computed<Record<TournamentAwardKind, { icon: string; label: s
   mvp: { icon: '⭐', label: t('playerDetail.awardMvp') },
 }))
 
+// Active base score matches the latest reset cycle (`history[0]`) when one exists.
+const activePlayerBaseScore = computed(
+  () => activePlayer.value?.history?.[0] ?? activePlayer.value?.initial_score ?? 6.0,
+)
+
 // SVG Chart Path Calculations
 const chartPoints = computed(() => {
   if (!activePlayer.value || !activePlayer.value.history || activePlayer.value.history.length === 0)
@@ -826,6 +832,22 @@ const svgAreaPath = computed(() => {
 
         <!-- Leaderboard List Tab -->
         <div v-show="currentTab === 'leaderboard'" class="px-4 pt-1 pb-6 space-y-3">
+          <div
+            v-if="latestEloReset"
+            class="px-3 py-2 rounded-xl bg-lime-500/10 border border-lime-500/25 flex items-center justify-between gap-2 text-xs">
+            <span class="font-bold text-lime-300 truncate">
+              {{
+                t('home.resetBanner', {
+                  date: formatDate(latestEloReset.reset_date),
+                  score: latestEloReset.reset_score.toFixed(2),
+                })
+              }}
+            </span>
+            <span v-if="latestEloReset.note" class="text-slate-300 truncate shrink-0 max-w-[45%]">
+              {{ latestEloReset.note }}
+            </span>
+          </div>
+
           <div v-if="playersLoading && players.length === 0" class="space-y-3">
             <div v-for="n in 6" :key="n"
               class="bg-slate-900/80 border border-slate-800 rounded-2xl p-3.5 flex items-center justify-between gap-3 animate-pulse min-h-[72px]">
@@ -1737,7 +1759,7 @@ const svgAreaPath = computed(() => {
                 <p class="text-lg font-extrabold text-lime-400 mt-0.5">
                   {{ activePlayer.current_score.toFixed(2) }}
                 </p>
-                <span class="text-xs text-slate-400">{{ t('playerDetail.initialElo', { score: activePlayer.initial_score.toFixed(2) }) }}</span>
+                <span class="text-xs text-slate-400">{{ t('playerDetail.initialElo', { score: activePlayerBaseScore.toFixed(2) }) }}</span>
               </div>
               <div class="bg-slate-950 p-3 rounded-xl border border-slate-800 text-center">
                 <span class="text-xs font-bold text-slate-400">{{ t('playerDetail.winLoss') }}</span>
@@ -1921,7 +1943,7 @@ const svgAreaPath = computed(() => {
                 </svg>
 
                 <div class="flex justify-between mt-3 text-xs text-slate-400 font-semibold">
-                  <span>{{ t('playerDetail.baseScore', { score: activePlayer.initial_score.toFixed(2) }) }}</span>
+                  <span>{{ t('playerDetail.baseScore', { score: activePlayerBaseScore.toFixed(2) }) }}</span>
                   <span>{{ t('playerDetail.milestonesCount', { count: activePlayer.history.length }) }}</span>
                   <span>{{ t('playerDetail.currentScore', { score: activePlayer.current_score.toFixed(2) }) }}</span>
                 </div>

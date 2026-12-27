@@ -6,12 +6,15 @@ export const LOCAL_STORAGE_MATCHES_KEY = 'tennis_elo_matches_v1'
 export const LOCAL_STORAGE_SESSIONS_KEY = 'tennis_elo_sessions_v1'
 export const LOCAL_STORAGE_SEASONS_KEY = 'tennis_elo_seasons_v1'
 export const LOCAL_STORAGE_TOURNAMENTS_KEY = 'tennis_elo_tournaments_v1'
+export const LOCAL_STORAGE_ELO_RESETS_KEY = 'tennis_elo_resets_v1'
 export const LOCAL_STORAGE_DRAFT_KEY = 'tennis_elo_batch_draft_v1'
 
 // --- Elo rules ---
 export const OFFLINE_PENALTY = 0.25 // Phạt offline trực tiếp
 export const ELO_PER_MATCH = 0.25 // Điểm cộng/trừ mỗi trận
-export const MIN_SCORE = 5.0 // Sàn điểm Elo
+export const MIN_SCORE: number | null = null // Tạm thời bỏ sàn điểm Elo (trước đây: 5.0)
+export const MAX_SCORE: number | null = null // Tạm thời bỏ trần điểm Elo
+export const DEFAULT_RESET_SCORE = 6.0 // Điểm Elo mặc định khi reset
 
 // --- Guest ("vãng lai") participants: not tracked players, no Elo/stat effect ---
 export const GUEST_ID_PREFIX = 'guest_'

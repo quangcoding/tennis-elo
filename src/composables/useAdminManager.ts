@@ -4,6 +4,7 @@ import type {
   BatchPlayerEntry,
   BatchSession,
   BatchSessionChange,
+  EloReset,
   MatchRecord,
   Player,
   Season,
@@ -13,6 +14,7 @@ import type {
 import {
   computeBatchSession,
   computeMatchResult,
+  getLatestEloReset,
   previewBatchElo,
   recalculateAllPlayers,
   reverseBatchSession,
@@ -40,6 +42,7 @@ export function useAdminManager() {
   const sessions = ref<BatchSession[]>([])
   const matches = ref<MatchRecord[]>([])
   const tournaments = ref<Tournament[]>([])
+  const eloResets = ref<EloReset[]>([])
 
   const isLoading = ref(false)
   const isSaving = ref(false)
@@ -165,21 +168,27 @@ export function useAdminManager() {
     if (isLoading.value) return {}
     isLoading.value = true
     try {
-      const [playerList, seasonList, sessionList, matchList, tournamentList] = await Promise.all([
-        store.players.getAll(),
-        store.seasons.getAll(),
-        store.sessions.getAll(),
-        store.matches.getAll(),
-        store.tournaments.getAll().catch((err) => {
-          console.warn('Không tải được bảng tournaments (có thể chưa chạy migration).', err)
-          return [] as Tournament[]
-        }),
-      ])
+      const [playerList, seasonList, sessionList, matchList, tournamentList, eloResetList] =
+        await Promise.all([
+          store.players.getAll(),
+          store.seasons.getAll(),
+          store.sessions.getAll(),
+          store.matches.getAll(),
+          store.tournaments.getAll().catch((err) => {
+            console.warn('Không tải được bảng tournaments (có thể chưa chạy migration).', err)
+            return [] as Tournament[]
+          }),
+          store.eloResets.getAll().catch((err) => {
+            console.warn('Không tải được bảng elo_resets (có thể chưa chạy migration).', err)
+            return [] as EloReset[]
+          }),
+        ])
       players.value = playerList
       seasons.value = seasonList
       sessions.value = sessionList
       matches.value = matchList
       tournaments.value = tournamentList
+      eloResets.value = eloResetList
       return {}
     } catch (err) {
       console.error('Không tải được dữ liệu quản trị.', err)
@@ -463,6 +472,7 @@ export function useAdminManager() {
         date: input.date,
         note: input.note.trim() || undefined,
         seasonId: input.season_id,
+        latestReset: getLatestEloReset(eloResets.value),
       })
       const nextPlayers = mergePlayers(players.value, updatedPlayers)
 
@@ -518,6 +528,7 @@ export function useAdminManager() {
         note: input.note.trim() || undefined,
         seasonId: input.season_id,
         existingSession: existing,
+        latestReset: getLatestEloReset(eloResets.value),
       })
       const nextPlayers = mergePlayers(players.value, updatedPlayers)
 
@@ -556,7 +567,7 @@ export function useAdminManager() {
     deletingId.value = id
     try {
       const updatedById = new Map(
-        reverseBatchSession(players.value, session).map((p) => [p._id, p]),
+        reverseBatchSession(players.value, session, eloResets.value).map((p) => [p._id, p]),
       )
       const nextPlayers = players.value.map((p) => updatedById.get(p._id) ?? p)
 
@@ -654,6 +665,7 @@ export function useAdminManager() {
           playedAt: playedAtIso,
           sessionId: input.sessionId,
           eloChange,
+          latestReset: getLatestEloReset(eloResets.value),
         },
       )
 
@@ -753,7 +765,12 @@ export function useAdminManager() {
       const nextMatches = matches.value
         .map((m) => (m.id === updatedMatch.id ? updatedMatch : m))
         .sort((a, b) => b.played_at.localeCompare(a.played_at))
-      const nextPlayers = recalculateAllPlayers(players.value, nextMatches, sessions.value)
+      const nextPlayers = recalculateAllPlayers(
+        players.value,
+        nextMatches,
+        sessions.value,
+        eloResets.value,
+      )
 
       const affectedSessionIds = new Set<string>()
       if (existing.session_id) affectedSessionIds.add(existing.session_id)
@@ -817,6 +834,7 @@ export function useAdminManager() {
       const reversedPlayers = reverseMatchResult(players.value, match, {
         remainingMatches: nextMatches,
         sessions: sessions.value,
+        eloResets: eloResets.value,
       })
       const nextPlayers = mergePlayers(players.value, reversedPlayers)
 
@@ -883,7 +901,12 @@ export function useAdminManager() {
     if (isBusy()) return {}
     isRecalculating.value = true
     try {
-      const nextPlayers = recalculateAllPlayers(players.value, matches.value, sessions.value)
+      const nextPlayers = recalculateAllPlayers(
+        players.value,
+        matches.value,
+        sessions.value,
+        eloResets.value,
+      )
       const nextSessions = syncSessionsWithData(nextPlayers, matches.value, sessions.value)
 
       try {
@@ -1078,12 +1101,186 @@ export function useAdminManager() {
     }
   }
 
+  // --- Elo Resets CRUD ---
+  const sortEloResets = (list: EloReset[]) =>
+    [...list].sort(
+      (a, b) =>
+        b.reset_date.localeCompare(a.reset_date) || b.created_at.localeCompare(a.created_at),
+    )
+
+  const createEloReset = async (input: {
+    reset_date: string
+    reset_score: number
+    note: string
+  }): Promise<ActionResult<EloReset>> => {
+    if (isBusy()) return {}
+    isSaving.value = true
+    try {
+      const resetDate = input.reset_date.trim()
+      const resetScore = Number(input.reset_score)
+      if (!resetDate) return { error: t('errors.selectResetDate') }
+      if (eloResets.value.some((r) => r.reset_date === resetDate)) {
+        return { error: t('errors.duplicateResetDate', { date: resetDate }) }
+      }
+      if (!Number.isFinite(resetScore) || resetScore < 0) {
+        return { error: t('errors.invalidResetScore') }
+      }
+
+      const reset: EloReset = {
+        _id: 'reset_' + Date.now(),
+        reset_date: resetDate,
+        reset_score: resetScore,
+        note: input.note.trim(),
+        created_at: new Date().toISOString(),
+      }
+
+      const nextResets = sortEloResets([reset, ...eloResets.value])
+      const nextPlayers = recalculateAllPlayers(
+        players.value,
+        matches.value,
+        sessions.value,
+        nextResets,
+      )
+
+      let resetCreated = false
+      try {
+        await store.eloResets.create(reset)
+        resetCreated = true
+        await store.players.saveAll(nextPlayers)
+      } catch (err) {
+        console.error('Admin: lưu ngày reset Elo thất bại.', err)
+        if (resetCreated) {
+          try {
+            await store.eloResets.remove(reset._id)
+          } catch (rollbackErr) {
+            console.error('Admin: hoàn tác tạo ngày reset Elo thất bại.', rollbackErr)
+          }
+        }
+        await loadAll()
+        return { error: t('errors.createEloResetFailed') }
+      }
+
+      eloResets.value = nextResets
+      players.value = nextPlayers
+      return { data: reset }
+    } finally {
+      isSaving.value = false
+    }
+  }
+
+  const updateEloReset = async (input: {
+    _id: string
+    reset_date: string
+    reset_score: number
+    note: string
+  }): Promise<ActionResult<EloReset>> => {
+    if (isBusy()) return {}
+    isSaving.value = true
+    try {
+      const existing = eloResets.value.find((r) => r._id === input._id)
+      if (!existing) return { error: t('errors.eloResetNotFoundEdit') }
+
+      const resetDate = input.reset_date.trim()
+      const resetScore = Number(input.reset_score)
+      if (!resetDate) return { error: t('errors.selectResetDate') }
+      if (eloResets.value.some((r) => r._id !== input._id && r.reset_date === resetDate)) {
+        return { error: t('errors.duplicateResetDate', { date: resetDate }) }
+      }
+      if (!Number.isFinite(resetScore) || resetScore < 0) {
+        return { error: t('errors.invalidResetScore') }
+      }
+
+      const updated: EloReset = {
+        ...existing,
+        reset_date: resetDate,
+        reset_score: resetScore,
+        note: input.note.trim(),
+      }
+
+      const nextResets = sortEloResets(
+        eloResets.value.map((r) => (r._id === updated._id ? updated : r)),
+      )
+      const nextPlayers = recalculateAllPlayers(
+        players.value,
+        matches.value,
+        sessions.value,
+        nextResets,
+      )
+
+      let resetUpdated = false
+      try {
+        await store.eloResets.update(updated)
+        resetUpdated = true
+        await store.players.saveAll(nextPlayers)
+      } catch (err) {
+        console.error('Admin: cập nhật ngày reset Elo thất bại.', err)
+        if (resetUpdated) {
+          try {
+            await store.eloResets.update(existing)
+          } catch (rollbackErr) {
+            console.error('Admin: hoàn tác cập nhật ngày reset Elo thất bại.', rollbackErr)
+          }
+        }
+        await loadAll()
+        return { error: t('errors.updateEloResetFailed') }
+      }
+
+      eloResets.value = nextResets
+      players.value = nextPlayers
+      return { data: updated }
+    } finally {
+      isSaving.value = false
+    }
+  }
+
+  const deleteEloReset = async (id: string): Promise<ActionResult> => {
+    if (isBusy()) return {}
+    const existing = eloResets.value.find((r) => r._id === id)
+    if (!existing) return { error: t('errors.eloResetNotFoundDelete') }
+
+    deletingId.value = id
+    try {
+      const nextResets = eloResets.value.filter((r) => r._id !== id)
+      const nextPlayers = recalculateAllPlayers(
+        players.value,
+        matches.value,
+        sessions.value,
+        nextResets,
+      )
+
+      let resetRemoved = false
+      try {
+        await store.eloResets.remove(id)
+        resetRemoved = true
+        await store.players.saveAll(nextPlayers)
+      } catch (err) {
+        console.error('Admin: xóa ngày reset Elo thất bại.', err)
+        if (resetRemoved) {
+          try {
+            await store.eloResets.create(existing)
+          } catch (rollbackErr) {
+            console.error('Admin: khôi phục ngày reset Elo thất bại.', rollbackErr)
+          }
+        }
+        await loadAll()
+        return { error: t('errors.deleteEloResetFailed') }
+      }
+
+      eloResets.value = nextResets
+      players.value = nextPlayers
+      return { deleted: true }
+    } finally {
+      deletingId.value = null
+    }
+  }
+
   return {
     players,
     seasons,
     sessions,
     matches,
     tournaments,
+    eloResets,
     isLoading,
     isSaving,
     deletingId,
@@ -1104,6 +1301,9 @@ export function useAdminManager() {
     createTournament,
     updateTournament,
     deleteTournament,
+    createEloReset,
+    updateEloReset,
+    deleteEloReset,
     recalculateAllElo,
     getQuarter,
     localDateToIso,

@@ -4,6 +4,7 @@ import type {
   BatchPlayerEntry,
   BatchSession,
   BatchSessionChange,
+  EloReset,
   MatchRecord,
   Player,
   PlayerEloChange,
@@ -15,6 +16,7 @@ import {
   computeLatestSessionTrends,
   computeMatchResult,
   computeMonthlyEloGains,
+  getLatestEloReset,
   previewBatchElo,
   reverseMatchResult,
 } from '@/services/elo'
@@ -46,6 +48,7 @@ export function useLeaderboard() {
   const seasons = ref<Season[]>([])
   const sessions = ref<BatchSession[]>([])
   const tournaments = ref<Tournament[]>([])
+  const eloResets = ref<EloReset[]>([])
   const currentTab = ref<LeaderboardTab>('leaderboard')
 
   // Filters & sorting
@@ -129,12 +132,23 @@ export function useLeaderboard() {
     }
   }
 
+  const loadEloResets = async () => {
+    try {
+      eloResets.value = await store.eloResets.getAll()
+    } catch (err) {
+      console.warn('Không tải được bảng elo_resets (có thể chưa chạy migration).', err)
+      eloResets.value = []
+    }
+  }
+
+  const latestEloReset = computed(() => getLatestEloReset(eloResets.value))
+
   /** Fast first paint for the Leaderboard tab: fetches players only. */
   const initLeaderboard = async () => {
     await loadPlayers()
   }
 
-  /** Lazy-loads matches, seasons, sessions, and tournaments on demand (deduplicated). */
+  /** Lazy-loads matches, seasons, sessions, tournaments, and elo resets on demand (deduplicated). */
   const ensureSecondaryLoaded = async (force = false) => {
     if (secondaryLoaded.value && !force) return
     if (secondaryInFlight && !force) {
@@ -147,6 +161,7 @@ export function useLeaderboard() {
       loadSeasons(),
       loadSessions(),
       loadTournaments(),
+      loadEloResets(),
     ])
       .then(() => {
         secondaryLoaded.value = true
@@ -190,6 +205,7 @@ export function useLeaderboard() {
       note: note ?? existing?.note,
       seasonId,
       existingSession: existing,
+      latestReset: latestEloReset.value,
     })
     const nextPlayers = mergePlayers(players.value, updatedPlayers)
 
@@ -338,7 +354,12 @@ export function useLeaderboard() {
         players.value,
         winnerIds,
         loserIds,
-        { score: setScore, playedAt, sessionId: nextSession._id },
+        {
+          score: setScore,
+          playedAt,
+          sessionId: nextSession._id,
+          latestReset: latestEloReset.value,
+        },
       )
 
       const nextPlayers = mergePlayers(players.value, updatedPlayers)
@@ -438,6 +459,7 @@ export function useLeaderboard() {
       const reversedPlayers = reverseMatchResult(players.value, match, {
         remainingMatches: nextMatches,
         sessions: sessions.value,
+        eloResets: eloResets.value,
       })
       const nextPlayers = mergePlayers(players.value, reversedPlayers)
 
@@ -769,7 +791,12 @@ export function useLeaderboard() {
     else if (sortBy.value === 'rank_asc') result.sort((a, b) => a.current_score - b.current_score)
     else if (sortBy.value === 'name') result.sort((a, b) => a.name.localeCompare(b.name, 'vi'))
     else if (sortBy.value === 'improvement')
-      result.sort((a, b) => b.current_score - b.initial_score - (a.current_score - a.initial_score))
+      result.sort(
+        (a, b) =>
+          b.current_score -
+          (b.history[0] ?? b.initial_score) -
+          (a.current_score - (a.history[0] ?? a.initial_score)),
+      )
 
     return result
   })
@@ -802,7 +829,7 @@ export function useLeaderboard() {
   }
 
   const latestSessionTrends = computed(() =>
-    computeLatestSessionTrends(players.value, matches.value, sessions.value),
+    computeLatestSessionTrends(players.value, matches.value, sessions.value, eloResets.value),
   )
 
   const getLatestSessionTrend = (playerId: string): number | null =>
@@ -826,7 +853,13 @@ export function useLeaderboard() {
   })
 
   const monthlyGainList = computed(() =>
-    computeMonthlyEloGains(players.value, matches.value, sessions.value, selectedMonth.value),
+    computeMonthlyEloGains(
+      players.value,
+      matches.value,
+      sessions.value,
+      selectedMonth.value,
+      eloResets.value,
+    ),
   )
 
   const monthlyStats = computed(() => {
@@ -848,6 +881,8 @@ export function useLeaderboard() {
     seasons,
     sessions,
     tournaments,
+    eloResets,
+    latestEloReset,
     currentTab,
     searchQuery,
     filterGroup,

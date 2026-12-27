@@ -16,10 +16,20 @@ const AdminMatchesTab = defineAsyncComponent(() => import('@/components/admin/Ad
 const AdminTournamentsTab = defineAsyncComponent(
   () => import('@/components/admin/AdminTournamentsTab.vue'),
 )
+const AdminEloResetsTab = defineAsyncComponent(
+  () => import('@/components/admin/AdminEloResetsTab.vue'),
+)
 
-type AdminTab = 'players' | 'seasons' | 'sessions' | 'matches' | 'tournaments'
+type AdminTab = 'players' | 'seasons' | 'sessions' | 'matches' | 'tournaments' | 'resets'
 
-const VALID_TABS: AdminTab[] = ['players', 'seasons', 'sessions', 'matches', 'tournaments']
+const VALID_TABS: AdminTab[] = [
+  'players',
+  'seasons',
+  'sessions',
+  'matches',
+  'tournaments',
+  'resets',
+]
 
 const route = useRoute()
 const router = useRouter()
@@ -32,6 +42,7 @@ const {
   sessions,
   matches,
   tournaments,
+  eloResets,
   isLoading,
   isSaving,
   deletingId,
@@ -52,6 +63,9 @@ const {
   createTournament,
   updateTournament,
   deleteTournament,
+  createEloReset,
+  updateEloReset,
+  deleteEloReset,
   recalculateAllElo,
 } = useAdminManager()
 
@@ -143,6 +157,7 @@ const navItems = computed(() => [
   { id: 'sessions' as AdminTab, label: t('admin.tabs.sessions'), count: sessions.value.length },
   { id: 'matches' as AdminTab, label: t('admin.tabs.matches'), count: matches.value.length },
   { id: 'tournaments' as AdminTab, label: t('admin.tabs.tournaments'), count: tournaments.value.length },
+  { id: 'resets' as AdminTab, label: t('admin.tabs.resets'), count: eloResets.value.length },
 ])
 </script>
 
@@ -381,7 +396,7 @@ const navItems = computed(() => [
           </div>
 
           <!-- KPI Strip -->
-          <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
+          <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
             <button
               v-for="item in navItems"
               :key="`kpi-${item.id}`"
@@ -473,7 +488,7 @@ const navItems = computed(() => [
             :on-notify="showToast" />
 
           <AdminTournamentsTab
-            v-else
+            v-else-if="activeTab === 'tournaments'"
             :tournaments="tournaments"
             :players="players"
             :is-saving="isSaving"
@@ -481,6 +496,16 @@ const navItems = computed(() => [
             :on-create="createTournament"
             :on-update="updateTournament"
             :on-delete="deleteTournament"
+            :on-notify="showToast" />
+
+          <AdminEloResetsTab
+            v-else
+            :elo-resets="eloResets"
+            :is-saving="isSaving"
+            :deleting-id="deletingId"
+            :on-create="createEloReset"
+            :on-update="updateEloReset"
+            :on-delete="deleteEloReset"
             :on-notify="showToast" />
         </main>
       </div>

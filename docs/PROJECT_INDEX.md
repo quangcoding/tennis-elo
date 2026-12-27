@@ -271,12 +271,13 @@ flowchart LR
   - **Lịch sử đấu gần đây (5 trận gần nhất)**: Sắp xếp mới nhất trước, hiển thị kết quả (`Thắng`/`Thua`), ngày đấu, tỷ số, biến động Elo, **Đồng đội** (nếu đánh đôi, hỗ trợ khách `Vãng lai`) và **Đối phương**.
 
 #### B. `AdminView.vue` (`/admin`)
-- Giao diện responsive (desktop rộng + mobile), nút **Tính lại Elo toàn hệ thống** (`recalculateAllElo`), 5 tab lazy-loaded qua `defineAsyncComponent`:
+- Giao diện responsive (desktop rộng + mobile), nút **Tính lại Elo toàn hệ thống** (`recalculateAllElo`), 6 tab lazy-loaded qua `defineAsyncComponent`:
   1. **Tuyển thủ (`AdminPlayersTab.vue`)**: Tìm kiếm, thêm/sửa/xóa tuyển thủ.
   2. **Mùa giải (`AdminSeasonsTab.vue`)**: CRUD mùa giải, mở rộng 2 cấp **Mùa giải → Buổi chơi → Trận đấu** (chỉnh sửa/xóa trực tiếp buổi chơi và trận đấu bên trong).
   3. **Buổi chơi (`AdminSessionsTab.vue`)**: Tạo/sửa/xóa buổi chơi, đánh dấu thành viên `Offline (-0.25)`, xem các trận thuộc buổi.
   4. **Trận đấu (`AdminMatchesTab.vue` + `AdminMatchModal.vue`)**: Lọc theo ngày/tìm kiếm, thêm/sửa/xóa trận đấu (tự đồng bộ Elo & buổi chơi).
   5. **Giải đấu (`AdminTournamentsTab.vue`)**: Quản lý lịch sử giải đấu trong quá khứ (tên giải, thời gian, địa điểm, loại giải `Không rõ / Đánh đơn / Đánh đôi`, Giải nhất/nhì/ba chọn từ bảng `players`, Tournament MVP). Toàn bộ các trường đều nullable; giải đôi cho phép chọn 0, 1 hoặc 2 người (hỗ trợ trường hợp đồng đội là người ngoài hệ thống).
+  6. **Reset Elo (`AdminEloResetsTab.vue`)**: Cài đặt các mốc ngày reset Elo (mặc định đặt lại `6.0`). Khi tạo/sửa/xóa mốc reset, toàn bộ điểm Elo được tính lại tự động theo mốc reset gần nhất mà vẫn giữ nguyên lịch sử trận đấu/buổi chơi và `initial_score`.
 
 #### C. `BatchUpdateView.vue`, `SeasonsView.vue`, `PlayersView.vue`
 - Các màn hình mobile chuyên biệt được giữ lại (đều bảo vệ bằng `requiresAdmin`) phục vụ thao tác nhanh trên điện thoại: chốt buổi có tự động lưu nháp 24h (`BatchUpdateView`), quản lý mùa giải (`SeasonsView`), quản lý tuyển thủ (`PlayersView`).
@@ -299,7 +300,7 @@ erDiagram
     PLAYERS {
         text _id PK "UNIQUE; p01..p08 hoặc p_<timestamp>"
         text name "Tên tuyển thủ"
-        numeric current_score "Elo hiện tại (sàn 5.0)"
+        numeric current_score "Elo hiện tại (hiện không giới hạn trần/sàn)"
         numeric initial_score "Elo ban đầu (mặc định 6.0)"
         timestamptz created_at "ISO timestamp"
         int matches_played "Tổng trận đã đấu"
@@ -361,6 +362,14 @@ erDiagram
         text mvp_name "Nullable, tên MVP"
         timestamptz created_at "Nullable, ISO timestamp"
     }
+
+    ELO_RESETS {
+        text _id PK "reset_<timestamp>"
+        date reset_date "UNIQUE, ngày bắt đầu áp dụng (YYYY-MM-DD)"
+        numeric reset_score "Điểm Elo đặt lại (mặc định 6.0)"
+        text note "Ghi chú"
+        timestamptz created_at "ISO timestamp"
+    }
 ```
 
 ### 5.2. Danh sách Migration (`supabase/migrations/`)
@@ -373,6 +382,7 @@ erDiagram
 | `20261205140000_add_tournaments_table.sql` | Tạo bảng `public.tournaments`, indexes (`held_date`, `mvp_id`), grants, bật RLS + policy |
 | `20261205143500_tournaments_nullable_columns.sql` | Bỏ ràng buộc `NOT NULL` trên toàn bộ cột của `public.tournaments` (trừ khóa chính `_id`) |
 | `20261205144500_add_player_bio.sql` | Thêm 2 cột nullable `strengths` và `play_style` vào `public.players` |
+| `20261227150000_add_elo_resets_table.sql` | Tạo bảng `public.elo_resets` (`reset_date` unique, `reset_score` mặc định `6.0`), grants, bật RLS + policy |
 
 ### 5.3. Danh sách khóa `localStorage`
 
@@ -383,6 +393,7 @@ erDiagram
 | `tennis_elo_sessions_v1` | `constants.ts` | Khi inject `createLocalDataStore()` |
 | `tennis_elo_seasons_v1` | `constants.ts` | Khi inject `createLocalDataStore()` |
 | `tennis_elo_tournaments_v1` | `constants.ts` | Khi inject `createLocalDataStore()` |
+| `tennis_elo_elo_resets_v1` | `constants.ts` | Khi inject `createLocalDataStore()` |
 | `tennis_elo_batch_draft_v1_<YYYY-MM-DD>` | `constants.ts` | **Luôn dùng** để lưu nháp `note` & `offlineIds` trên `BatchUpdateView` trong 24h |
 | `tennis_elo_admin_auth_v1` | `useAdminAuth.ts` | **Luôn dùng** để lưu phiên đăng nhập Admin (`{ expiresAt }`) trong 24h |
 
@@ -397,7 +408,9 @@ Toàn bộ luật tính điểm nằm tập trung tại `src/domain/constants.ts
 ```ts
 export const ELO_PER_MATCH = 0.25   // Điểm cộng/trừ cố định mỗi trận
 export const OFFLINE_PENALTY = 0.25 // Điểm phạt nghỉ 1 buổi
-export const MIN_SCORE = 5.0        // Sàn điểm Elo (không bao giờ tụt thấp hơn 5.0)
+export const MIN_SCORE: number | null = null // Tạm thời bỏ sàn điểm Elo (trước đây: 5.0)
+export const MAX_SCORE: number | null = null // Tạm thời bỏ trần điểm Elo
+export const DEFAULT_RESET_SCORE = 6.0        // Điểm Elo mặc định khi reset
 export const GUEST_ID_PREFIX = 'guest_'
 export const GUEST_NAME = 'Vãng lai'
 ```
@@ -408,20 +421,21 @@ export const GUEST_NAME = 'Vãng lai'
 ### 6.2. Ghi nhận trận đấu (`computeMatchResult`) & Chốt buổi (`computeBatchSession`)
 
 - **Khi lưu trận (`submitMatch`):**
-  - Mỗi người thắng (`+0.25`), mỗi người thua (`max(5.0, score - 0.25)`), không chia đôi điểm khi đánh đôi.
+  - Mỗi người thắng (`+0.25`), mỗi người thua (`-0.25`), không chia đôi điểm khi đánh đôi (trần/sàn `MIN_SCORE`/`MAX_SCORE` đang tạm tắt).
   - Khách `guest_*` (`Vãng lai`) chỉ lưu tên trong bản ghi trận đấu, không tính Elo/thống kê.
   - Tự động tạo hoặc cập nhật `BatchSession` của ngày tương ứng **trước** khi chèn `match` (đảm bảo khóa ngoại `session_id`).
 - **Khi chốt buổi (`computeBatchSession` — idempotent, chống trừ 2 lần):**
   - Người có đánh (`offline: false`): chỉ ghi snapshot vào `session.changes`, **không** cộng/trừ lại Elo.
-  - Người nghỉ (`offline: true`): trừ `-0.25` (sàn `5.0`) và cập nhật `history`. Nếu sửa lại buổi cùng ngày, hàm so sánh với `existingSession` để giữ nguyên hoặc hoàn tác phạt offline chính xác.
+  - Người nghỉ (`offline: true`): trừ `-0.25` (trần/sàn đang tạm tắt) và cập nhật `history`. Nếu sửa lại buổi cùng ngày, hàm so sánh với `existingSession` để giữ nguyên hoặc hoàn tác phạt offline chính xác.
 
 ### 6.3. Hoàn tác, Tính lại toàn bộ, Top Tháng & Xu hướng buổi gần nhất
 
-1. **Hủy trận đấu (`reverseMatchResult`):** Replay lại timeline từ `initial_score` (hoặc hậu tố từ `scoreBefore` cho dữ liệu cũ) để đảm bảo chính xác tuyệt đối ngay cả khi người thua chạm sàn `5.0` hoặc hủy trận cũ không phải trận mới nhất.
-2. **Xóa buổi chơi (`reverseBatchSession`):** Tách `matches.session_id = null` qua `clearSession()`, hoàn tác điểm phạt các entry `offline === true` và xóa bản ghi buổi chơi.
-3. **Tính lại toàn hệ thống (`recalculateAllPlayers`):** Reset mọi thành viên về `initial_score` và replay toàn bộ `matches` + các mục `offline` trong `sessions` theo đúng thứ tự thời gian (`played_at` / `date`).
-4. **Top tăng Elo theo tháng (`computeMonthlyEloGains`):** Tính tổng biến động Elo, số trận thắng/thua và số buổi offline của từng thành viên trong tháng `YYYY-MM` được chọn.
-5. **Xu hướng buổi gần nhất (`computeLatestSessionTrends`):** Tìm ngày hoạt động gần nhất (từ `matches` và `sessions`), tính tổng biến động Elo của từng tay vợt trong riêng ngày đó; trả về `null` (hiển thị `-`) nếu tay vợt không tham gia buổi đó.
+1. **Hủy trận đấu (`reverseMatchResult`):** Replay lại timeline từ `initial_score` (hoặc hậu tố từ `scoreBefore` cho dữ liệu cũ) để đảm bảo chính xác tuyệt đối ngay cả khi bật lại giới hạn `MIN_SCORE`/`MAX_SCORE` hoặc hủy trận cũ không phải trận mới nhất.
+2. **Xóa buổi chơi (`reverseBatchSession`):** Tách `matches.session_id = null` qua `clearSession()`, hoàn tác điểm phạt các entry `offline === true` (bỏ qua nếu buổi nằm trước mốc reset mới nhất) và xóa bản ghi buổi chơi.
+3. **Mốc ngày Reset Elo (`getLatestEloReset` & `elo_resets`):** Mỗi khi tạo/sửa/xóa mốc ngày reset trong `/admin` (tab **Reset Elo**), hệ thống chạy `recalculateAllPlayers` với danh sách `eloResets`. Trong timeline, sự kiện `reset` luôn chạy trước trận đấu/offline cùng ngày (`priority = 0`), đặt lại điểm về `reset_score` (mặc định `6.0`) và làm mới mảng `history` từ mốc đó. Các trận đấu/buổi chơi trước mốc reset vẫn được lưu lịch sử và cộng thống kê trận/thắng/thua nhưng không ảnh hưởng điểm Elo hiện tại.
+4. **Tính lại toàn hệ thống (`recalculateAllPlayers`):** Reset mọi thành viên về `initial_score` và replay toàn bộ `matches` + các mục `offline` trong `sessions` + các mốc `eloResets` theo đúng thứ tự thời gian (`day` → `priority` → `timestamp` → `orderKey`).
+5. **Top tăng Elo theo tháng (`computeMonthlyEloGains`):** Tính tổng biến động Elo thực tế (`earnedDelta` — bỏ qua bước nhảy do reset), số trận thắng/thua và số buổi offline của từng thành viên trong tháng `YYYY-MM` được chọn.
+6. **Xu hướng buổi gần nhất (`computeLatestSessionTrends`):** Tìm ngày hoạt động gần nhất (từ `matches` và `sessions`, bỏ qua nếu trước mốc reset mới nhất), tính tổng biến động Elo của từng tay vợt trong riêng ngày đó; trả về `null` (hiển thị `-`) nếu tay vợt không tham gia buổi đó.
 
 ---
 
@@ -430,14 +444,15 @@ export const GUEST_NAME = 'Vãng lai'
 ### 7.1. Pure Services
 
 - **`src/services/elo.ts`**:
+  - `getLatestEloReset(eloResets?)`
   - `previewBatchElo(entry)`
   - `computeBatchSession(players, entries, opts)`
-  - `reverseBatchSession(players, session)`
+  - `reverseBatchSession(players, session, eloResets?)`
   - `computeMatchResult(players, winnerIds, loserIds, opts)`
   - `reverseMatchResult(players, match, context?)`
-  - `recalculateAllPlayers(players, matches, sessions)`
-  - `computeMonthlyEloGains(players, matches, sessions, monthKey)`
-  - `computeLatestSessionTrends(players, matches, sessions)`
+  - `recalculateAllPlayers(players, matches, sessions, eloResets?)`
+  - `computeMonthlyEloGains(players, matches, sessions, monthKey, eloResets?)`
+  - `computeLatestSessionTrends(players, matches, sessions, eloResets?)`
 - **`src/services/format.ts`**:
   - Ngày/giờ local (tránh lệch UTC+7): `parseLocalDate`, `toLocalDateString`, `localDateToIso`, `toLocalDateTimeInput`, `formatDate`, `formatDateTime`, `formatRelativeDate`, `getQuarter`, `toLocalMonthString`, `formatMonthYear`, `shiftMonth`.
   - Avatar fallback: `getInitials(name)`, `getAvatarGradient(name)`.
@@ -451,6 +466,7 @@ export const GUEST_NAME = 'Vãng lai'
 - `store.matches`: `getAll()`, `add(match)`, `update(match)`, `remove(id)`, `clearSession(sessionId)`
 - `store.seasons`: `getAll()`, `create(season)`, `update(season)`, `remove(id)`
 - `store.tournaments`: `getAll()`, `create(tournament)`, `update(tournament)`, `remove(id)`
+- `store.eloResets`: `getAll()`, `create(reset)`, `update(reset)`, `remove(id)`
 
 ### 7.3. Composables
 
@@ -458,7 +474,7 @@ export const GUEST_NAME = 'Vãng lai'
 | :--- | :--- |
 | `useLeaderboard()` | State & hành động chính cho `HomeView` và `BatchUpdateView` (tải 2 pha, ghi/hủy trận, chốt buổi, đổi avatar, đổi tên & tiểu sử, Top Tháng, xu hướng buổi gần nhất) |
 | `useAdminAuth()` | Xác thực PIN 6 chữ số (`checkAdminAuth`, `login`, `logout`, `isAuthenticated`, `isDefaultPin`), hết hạn sau 24 giờ |
-| `useAdminManager()` | Điều phối toàn bộ CRUD cho 5 tab trong `AdminView` + `recalculateAllElo()` kèm compensating rollback |
+| `useAdminManager()` | Điều phối toàn bộ CRUD cho 6 tab trong `AdminView` + `recalculateAllElo()` kèm compensating rollback |
 | `useInfiniteList(source, opts)` | Phân trang cuộn vô hạn dựa trên `IntersectionObserver` (dùng cho tab Trận đấu) |
 | `usePlayersManager()` | State & CRUD tuyển thủ cho `PlayersView` |
 | `useSeasonsManager()` | State & CRUD mùa giải + buổi chơi cho `SeasonsView` |
@@ -511,7 +527,7 @@ npx supabase migration list --remote
 ## 9. Hướng dẫn mở rộng & bảo trì (How-To Guides)
 
 ### 9.1. Thay đổi quy tắc tính Elo
-1. Chỉnh hằng số trong `src/domain/constants.ts` (nếu đổi hệ số `0.25`, phạt offline, hoặc sàn `5.0`).
+1. Chỉnh hằng số trong `src/domain/constants.ts` (nếu đổi hệ số `0.25`, phạt offline, hoặc bật/tắt `MIN_SCORE`/`MAX_SCORE` — hiện đang để `null` để tạm bỏ trần và sàn).
 2. Nếu nâng cấp lên Elo động (K-factor theo chênh lệch điểm): cập nhật `computeMatchResult()`, `reverseMatchResult()`, `recalculateAllPlayers()` và `computeBatchSession()` trong `src/services/elo.ts` — tầng `data/` và UI không cần sửa nếu giữ nguyên chữ ký DTO.
 
 ### 9.2. Thêm cột dữ liệu mới cho một bảng (ví dụ: `players` hoặc `tournaments`)

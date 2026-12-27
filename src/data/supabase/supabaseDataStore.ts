@@ -1,7 +1,8 @@
 import { supabase } from '@/utils/supabase'
-import type { BatchSession, MatchRecord, Player, Season, Tournament } from '@/domain/types'
+import type { BatchSession, EloReset, MatchRecord, Player, Season, Tournament } from '@/domain/types'
 import type {
   DataStore,
+  EloResetRepository,
   MatchRepository,
   PlayerRepository,
   SeasonRepository,
@@ -232,10 +233,50 @@ const tournaments: TournamentRepository = {
   },
 }
 
+const eloResets: EloResetRepository = {
+  async getAll() {
+    const { data, error } = await supabase
+      .from('elo_resets')
+      .select('*')
+      .order('reset_date', { ascending: false })
+    if (error) throw error
+    return ((data ?? []) as Array<Record<string, unknown>>).map((row) => ({
+      _id: String(row._id),
+      reset_date: String(row.reset_date),
+      reset_score: Number(row.reset_score),
+      note: typeof row.note === 'string' ? row.note : '',
+      created_at: String(row.created_at),
+    })) as EloReset[]
+  },
+
+  async create(reset) {
+    const { error } = await supabase.from('elo_resets').insert([reset])
+    if (error) throw error
+  },
+
+  async update(reset) {
+    const { error } = await supabase
+      .from('elo_resets')
+      .update({
+        reset_date: reset.reset_date,
+        reset_score: reset.reset_score,
+        note: reset.note,
+      })
+      .eq('_id', reset._id)
+    if (error) throw error
+  },
+
+  async remove(id) {
+    const { error } = await supabase.from('elo_resets').delete().eq('_id', id)
+    if (error) throw error
+  },
+}
+
 export const createSupabaseDataStore = (): DataStore => ({
   players,
   sessions,
   matches,
   seasons,
   tournaments,
+  eloResets,
 })
